@@ -13,7 +13,13 @@ function Wait-Simulation {
     throw "Die Simulation läuft nicht"
 }
 
-Start-Process $setup "/VERYSILENT", "/NORESTART" -Wait
+# Start-Process -Wait würde auch auf die App warten, die das Setup am Ende startet.
+function Invoke-Setup($Arguments) {
+    $process = Start-Process $setup $Arguments -PassThru
+    if (-not $process.WaitForExit(120000)) { throw "Das Setup wird nicht fertig" }
+}
+
+Invoke-Setup "/VERYSILENT", "/NORESTART"
 if (-not (Test-Path $app)) { throw "PultApp.exe wurde nicht installiert" }
 if (Get-Process PultApp -ErrorAction SilentlyContinue) {
     throw "Nach der ersten Installation darf die App nicht von selbst starten"
@@ -25,7 +31,7 @@ Start-Sleep 5
 if (-not (Get-Process -Id $before.ProcessId -ErrorAction SilentlyContinue)) { throw "Abgestürzt" }
 
 # Update bei laufender App: Sie wird beendet und startet wieder als Simulation.
-Start-Process $setup "/SILENT", "/NORESTART", "/SIMULATION=1" -Wait
+Invoke-Setup "/SILENT", "/NORESTART", "/SIMULATION=1"
 $after = Wait-Simulation
 if ($after.ProcessId -eq $before.ProcessId) { throw "Die alte Fassung läuft noch" }
 Stop-Process -Id $after.ProcessId
