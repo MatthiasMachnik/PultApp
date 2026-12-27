@@ -116,7 +116,7 @@ def test_setup_keeps_the_mode(monkeypatch, simulation, expected):
 
 def make_control(monkeypatch, settings, url):
     window = MainWindow(settings, SimulatedMixer())
-    control = update_ui.UpdateControl(window, True, Updater(url))
+    control = update_ui.UpdateControl(window, lambda: True, Updater(url))
     shown = []
     for name in ("information", "warning"):
         monkeypatch.setattr(QMessageBox, name, lambda *args: shown.append(args[-1]))

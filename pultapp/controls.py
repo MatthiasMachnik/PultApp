@@ -158,8 +158,14 @@ class GroupFader(QWidget):
         self._send_timer.setInterval(FADER_SEND_INTERVAL_MS)
         self._send_timer.timeout.connect(self._send_if_needed)
 
+        desk.mixer_changed.connect(self._discard_unsent)
         desk.updated.connect(self.refresh)
         self.refresh()
+
+    def _discard_unsent(self) -> None:
+        """Eine Bewegung aus der Simulation darf nicht am echten Pult ankommen."""
+        self._send_timer.stop()
+        self._unsent = False
 
     def refresh(self) -> None:
         self.slider.setEnabled(self._desk.is_reachable(self._fader))

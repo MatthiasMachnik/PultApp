@@ -7,6 +7,7 @@ from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import (
     QDialog,
     QInputDialog,
+    QLabel,
     QLineEdit,
     QMainWindow,
     QMessageBox,
@@ -20,7 +21,7 @@ from pultapp import RELEASE_DATE, __version__
 from pultapp.clock import AnalogClock
 from pultapp.controls import ADDRESSES, CuePanel, MicPanel, PulpitMicButton
 from pultapp.desk import Desk
-from pultapp.mixer import Mixer
+from pultapp.mixer import Mixer, OscMixer, SimulatedMixer
 from pultapp.settings import AppSettings, is_valid_ip
 from pultapp.update import Updater
 from pultapp.update_ui import UpdateControl
@@ -28,6 +29,7 @@ from pultapp.update_ui import UpdateControl
 ICON = Path(__file__).parent / "resources" / "mixer.ico"
 # Die Android-App zeigt dieselben Texte.
 HELP = Path(__file__).parent / "help"
+ORANGE_TEXT = "#ffa040"
 
 
 class MainWindow(QMainWindow):
@@ -35,7 +37,6 @@ class MainWindow(QMainWindow):
         super().__init__()
         self._settings = settings
 
-        self.setWindowTitle("PultApp (SIMULATION)" if mixer.simulated else "PultApp")
         self.setWindowIcon(QIcon(str(ICON)))
         self.resize(settings.window_size)
         self.move(settings.window_position)
@@ -61,8 +62,12 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.mic_button)
         self.setCentralWidget(content)
 
-        self.updates = UpdateControl(self, mixer.simulated, Updater())
+        self.updates = UpdateControl(self, lambda: self.desk.simulated, Updater())
+        self.simulation_label = QLabel("SIMULATION: Nichts geht an das Pult")
+        self.simulation_label.setStyleSheet(f"color: {ORANGE_TEXT}; font-weight: bold;")
+        self.statusBar().addPermanentWidget(self.simulation_label)
         self._create_menu()
+        self._show_mode()
 
     def _create_menu(self) -> None:
         file_menu = self.menuBar().addMenu("&Datei")
@@ -70,6 +75,7 @@ class MainWindow(QMainWindow):
 
         settings_menu = self.menuBar().addMenu("&Einstellungen")
         settings_menu.addAction("&Mischpult...", "Ctrl+M", self._edit_mixer)
+        self.mode_action = settings_menu.addAction("", self._switch_mode)
 
         help_menu = self.menuBar().addMenu("&Hilfe")
         help_menu.addAction(
@@ -81,6 +87,42 @@ class MainWindow(QMainWindow):
         help_menu.addSeparator()
         help_menu.addAction("Nach &Updates suchen...", self.updates.check)
         help_menu.addAction("&Über PultApp...", self._show_about)
+
+    def _show_mode(self) -> None:
+        simulated = self.desk.simulated
+        self.setWindowTitle("PultApp (SIMULATION)" if simulated else "PultApp")
+        self.simulation_label.setVisible(simulated)
+        self.mode_action.setText(
+            "Mit dem Pult &verbinden..." if simulated else "Zur &Simulation wechseln"
+        )
+
+    def _switch_mode(self) -> None:
+        if not self.desk.simulated:
+            self.set_simulation(True)
+            return
+        answer = QMessageBox.question(
+            self,
+            "Mit dem Pult verbinden",
+            "Danach wirkt jeder Knopf und jeder Fader sofort am echten Mischpult.\n\n"
+            "Jetzt verbinden?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.ask_for_missing_ip()
+        if self._settings.mixer_ip:
+            self.set_simulation(False)
+
+    def set_simulation(self, on: bool) -> None:
+        """Wechselt sofort und merkt sich die Wahl für den nächsten Start."""
+        self._settings.simulation = on
+        if on:
+            self.desk.set_mixer(SimulatedMixer())
+        else:
+            self.desk.set_mixer(OscMixer(self._settings.mixer_ip, self._settings.mixer_port))
+        self.statusBar().clearMessage()
+        self._show_mode()
 
     def _show_send_error(self, reason: str) -> None:
         self.statusBar().showMessage(f"Befehl nicht gesendet: {reason}")

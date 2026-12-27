@@ -22,23 +22,20 @@ def main() -> int:
     args, qt_args = parser.parse_known_args()
 
     app = QApplication([sys.argv[0], *qt_args])
-    # Die Simulation hat eigene Einstellungen und ändert die echten nicht.
-    settings = AppSettings("Simulation" if args.simulation else "Settings")
+    settings = AppSettings()
+    simulation = args.simulation or settings.simulation
     if settings.dark_theme:
         apply_dark_theme(app)
 
     mixer: Mixer
-    if args.simulation:
-        mixer = SimulatedMixer()
-    else:
-        mixer = OscMixer(settings.mixer_ip, settings.mixer_port)
+    mixer = SimulatedMixer() if simulation else OscMixer(settings.mixer_ip, settings.mixer_port)
 
     window = MainWindow(settings, mixer)
     window.show()
     window.desk.start()
     if can_install():
         window.updates.check_quietly()
-    if not args.simulation:
+    if not simulation:
         window.ask_for_missing_ip()
     return app.exec()
 

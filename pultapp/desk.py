@@ -40,6 +40,7 @@ class Desk(QObject):
     updated = Signal()
     send_failed = Signal(str)
     send_succeeded = Signal()
+    mixer_changed = Signal()
 
     def __init__(self, mixer: Mixer, addresses: Iterable[str]) -> None:
         super().__init__()
@@ -69,11 +70,25 @@ class Desk(QObject):
     def set_address(self, ip: str, port: int) -> None:
         """Wechselt das Pult und vergisst alles über das bisherige."""
         self._mixer.set_address(ip, port)
+        self._forget()
+
+    @property
+    def simulated(self) -> bool:
+        return self._mixer.simulated
+
+    def set_mixer(self, mixer: Mixer) -> None:
+        """Wechselt zwischen echtem Pult und Simulation. An das bisherige geht nichts mehr."""
+        self._mixer.close()
+        self._mixer = mixer
+        self._forget()
+
+    def _forget(self) -> None:
         self._values.clear()
         self._confirmed.clear()
         self._last_reply.clear()
         self._ignore_until.clear()
         self._pending = None
+        self.mixer_changed.emit()
         self.updated.emit()
 
     # Zustand lesen

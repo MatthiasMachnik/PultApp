@@ -49,6 +49,9 @@ class Mixer(Protocol):
     def read_replies(self) -> dict[str, float]:
         """Liefert die seit dem letzten Aufruf eingetroffenen Werte. Wartet nicht."""
 
+    def close(self) -> None:
+        """Beendet die Verbindung. Danach wird nichts mehr gesendet."""
+
 
 class OscMixer:
     simulated = False
@@ -153,3 +156,6 @@ class SimulatedMixer:
     def read_replies(self) -> dict[str, float]:
         replies, self._replies = self._replies, {}
         return replies
+
+    def close(self) -> None:
+        pass

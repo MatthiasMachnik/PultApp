@@ -60,7 +60,9 @@ py -m venv .venv
 .venv\Scripts\python -m pultapp                # steuert das echte Pult
 ```
 
-In der Simulation steht „SIMULATION“ im Fenstertitel.
+In der Simulation steht „SIMULATION“ im Fenstertitel und unten im Fenster. Umschalten kann
+man auch in der App unter **Einstellungen**. Sie merkt sich die Wahl für den nächsten Start.
+Mit `--simulation` beginnt sie immer in der Simulation.
 
 ## Testen
 
@@ -97,7 +99,7 @@ nie in den Code. Geht er verloren, muss man die App auf jedem Gerät neu install
 
 ```powershell
 .venv\Scripts\pyinstaller PultApp.spec
-iscc /DAppVersion=2.5.0 installer\PultApp.iss
+iscc /DAppVersion=2.6.0 installer\PultApp.iss
 ```
 
 Das Setup braucht [Inno Setup 6](https://jrsoftware.org/isinfo.php). Die Android-App baut

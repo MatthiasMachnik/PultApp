@@ -1,5 +1,6 @@
 """Meldungen und Rückfragen rund um Updates."""
 
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QObject
@@ -14,10 +15,12 @@ TITLE = "PultApp Update"
 class UpdateControl(QObject):
     """Sucht beim Start leise und zeigt einen Knopf, wenn es etwas Neues gibt."""
 
-    def __init__(self, window: QMainWindow, simulation: bool, updater: Updater) -> None:
+    def __init__(
+        self, window: QMainWindow, is_simulation: Callable[[], bool], updater: Updater
+    ) -> None:
         super().__init__(window)
         self._window = window
-        self._simulation = simulation
+        self._is_simulation = is_simulation
         self._updater = updater
         self._release: Release | None = None
         self._quiet = True
@@ -86,7 +89,7 @@ class UpdateControl(QObject):
 
     def _install(self, setup: Path) -> None:
         try:
-            start_setup(setup, self._simulation)
+            start_setup(setup, self._is_simulation())
         except UpdateError as error:
             self._failed(str(error))
         else:

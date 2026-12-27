@@ -19,8 +19,8 @@ def is_valid_ip(text: str) -> bool:
 
 
 class AppSettings:
-    def __init__(self, name: str = "Settings") -> None:
-        self._store = QSettings("PultApp", name)
+    def __init__(self) -> None:
+        self._store = QSettings("PultApp", "Settings")
 
     @property
     def mixer_ip(self) -> str:
@@ -39,6 +39,15 @@ class AppSettings:
         except ValueError:
             return DEFAULT_PORT
         return port if 0 < port < 65536 else DEFAULT_PORT
+
+    @property
+    def simulation(self) -> bool:
+        """Ob zuletzt in der App die Simulation gewählt wurde."""
+        return str(self._store.value("mode")) == "Simulation"
+
+    @simulation.setter
+    def simulation(self, on: bool) -> None:
+        self._store.setValue("mode", "Simulation" if on else "Mixer")
 
     @property
     def dark_theme(self) -> bool:

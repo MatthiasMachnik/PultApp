@@ -1,5 +1,6 @@
 import socket
 import struct
+import sys
 import time
 
 import pytest
@@ -7,6 +8,7 @@ from PySide6.QtCore import QPoint, QPointF, QSize, Qt, QTime
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QMessageBox, QTextBrowser
 
+from pultapp import __main__ as main_module
 from pultapp import clock as clock_module
 from pultapp import desk as desk_module
 from pultapp.controls import GRAY, GREEN, ORANGE, RED, level_to_text
@@ -595,3 +597,101 @@ def test_help_is_shown(window, file):
     dialog = window.findChild(QDialog)
     assert dialog.isVisible() and not dialog.isModal()
     assert "Pult" in dialog.findChild(QTextBrowser).toPlainText()
+
+
+# Wechsel zwischen Pult und Simulation
+
+
+def drain(x32):
+    while not x32.is_silent():
+        pass
+
+
+def use_port(settings, x32):
+    settings.mixer_ip = x32.ip
+    settings._store.setValue("mixerPort", x32.port)
+
+
+def answer_question(monkeypatch, answer):
+    button = getattr(QMessageBox.StandardButton, answer)
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: button)
+
+
+def test_simulation_stops_everything_to_the_mixer(app, window, settings, x32):
+    click_orange(window, x32)  # ein Befehl für die Gruppe steht noch aus
+    window.mic_panel.vocals.fader.slider.setValue(400)
+    window.mic_panel.vocals.fader.slider.setValue(300)  # wird erst nach 50 ms gesendet
+    window.desk.start()
+    window.mode_action.trigger()
+    drain(x32)  # was vor dem Wechsel abgeschickt wurde
+
+    window.mic_button.click()
+    window.desk.go_cue(3)
+    run_app(app, 2.5)
+    window.desk.stop()
+    assert x32.is_silent()
+    assert window.windowTitle() == "PultApp (SIMULATION)"
+    assert settings.simulation
+
+
+@pytest.mark.parametrize("answer", ["Yes", "No"])
+def test_connecting_asks_first(settings, x32, monkeypatch, answer):
+    use_port(settings, x32)
+    window = MainWindow(settings, SimulatedMixer())
+    answer_question(monkeypatch, answer)
+    window.mode_action.trigger()
+    assert x32.is_silent()  # das Verbinden selbst sendet nichts
+    window.desk.set_on(PULPIT, False)
+    if answer == "Yes":
+        assert x32.receive() == (PULPIT, "OFF")
+        assert window.windowTitle() == "PultApp"
+    else:
+        assert x32.is_silent()
+        assert window.desk.simulated
+
+
+def test_connecting_without_ip_stays_in_simulation(settings, monkeypatch):
+    window = MainWindow(settings, SimulatedMixer())
+    answer_question(monkeypatch, "Yes")
+    monkeypatch.setattr(QInputDialog, "getText", lambda *_: ("", False))
+    window.mode_action.trigger()
+    assert window.desk.simulated
+
+
+def test_simulated_fader_move_never_reaches_the_mixer(app, settings, x32):
+    use_port(settings, x32)
+    window = MainWindow(settings, SimulatedMixer())
+    window.desk.request_all()
+    window.desk.read_replies()
+    slider = window.mic_panel.preacher.fader.slider
+    slider.setValue(400)
+    slider.setValue(300)  # noch nicht gesendet
+    window.set_simulation(False)
+    run_app(app, 0.2)
+    assert x32.is_silent()
+
+
+@pytest.mark.parametrize(
+    ("arguments", "saved", "simulated"),
+    [(["--simulation"], False, True), ([], True, True), ([], False, False)],
+)
+def test_mode_at_start(app, settings, x32, monkeypatch, arguments, saved, simulated):
+    use_port(settings, x32)
+    settings.simulation = saved
+    windows = []
+
+    class RecordedWindow(MainWindow):
+        def __init__(self, *args):
+            super().__init__(*args)
+            windows.append(self)
+
+    monkeypatch.setattr(main_module, "AppSettings", lambda: settings)
+    monkeypatch.setattr(main_module, "MainWindow", RecordedWindow)
+    monkeypatch.setattr(main_module, "QApplication", lambda _: app)
+    monkeypatch.setattr(app, "exec", lambda: 0, raising=False)
+    monkeypatch.setattr(sys, "argv", ["pultapp", *arguments])
+    main_module.main()
+    windows[0].desk.stop()
+    assert windows[0].desk.simulated is simulated
+    assert x32.is_silent() is simulated
+    assert settings.simulation is saved
