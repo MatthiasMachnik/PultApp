@@ -123,7 +123,7 @@ final class Desk {
     }
 
     /**
-     * Schaltet die Gruppe an, damit nur dieser eine Kanal zu hören ist.
+     * Schaltet Kanal und Gruppe an, sodass nur dieser eine Kanal zu hören ist.
      *
      * <p>Zuerst werden alle anderen Kanäle stumm geschaltet. Befehle können unterwegs verloren
      * gehen. Die Gruppe geht deshalb erst an, wenn das Pult jeden Mute bestätigt hat.
@@ -147,7 +147,14 @@ final class Desk {
                     + "meldet";
         } else if (pending.others().stream()
                 .allMatch(a -> confirmed.contains(a) && values.get(a) == 0f)) {
-            setOn(pending.group(), true);
+            PendingUnmute ready = pending;
+            pending = null;
+            // Der Kanal zuerst: Solange die Gruppe stumm ist, hört man ihn noch nicht.
+            if (!Boolean.TRUE.equals(isOn(ready.keep()))
+                    && !command(ready.keep(), 1, () -> mixer.setOn(ready.keep(), true))) {
+                return;
+            }
+            setOn(ready.group(), true);
         } else {
             // Nicht auf die nächste Abfragerunde warten.
             for (String address : pending.others()) {

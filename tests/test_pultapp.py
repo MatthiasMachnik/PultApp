@@ -228,6 +228,35 @@ def test_orange_mic_button_mutes_others_then_unmutes_the_group(window, x32):
     assert [b.color for b in buttons.values()] == [GREEN, RED, RED]
 
 
+def test_red_mic_button_with_muted_group_goes_straight_to_green(window, x32):
+    x32.values |= {"/dca/1/on": 0, PULPIT: 0}
+    refresh(window, x32)
+    assert window.mic_button.color == RED
+    window.mic_button.click()
+    assert answer_open_queries(x32) == [("/ch/02/mix/on", "OFF"), ("/ch/03/mix/on", "OFF")]
+    x32.values |= {"/ch/02/mix/on": 0, "/ch/03/mix/on": 0}
+    # Der Kanal geht vor der Gruppe an, beide erst nach der Bestätigung.
+    assert wait_for_commands(window, x32, 1.5) == [(PULPIT, "ON"), ("/dca/1/on", "ON")]
+    assert window.mic_button.color == GREEN
+
+
+def test_red_mic_button_opens_nothing_if_a_mute_is_lost(window, x32):
+    x32.values |= {"/dca/1/on": 0, PULPIT: 0}
+    refresh(window, x32)
+    window.mic_button.click()
+    answer_open_queries(x32)
+    assert wait_for_commands(window, x32, desk_module.UNMUTE_TIMEOUT_S + 0.5) == []
+    assert window.mic_button.color == RED
+
+
+def test_red_mic_button_with_open_group_only_unmutes_its_channel(window, x32):
+    x32.values[PULPIT] = 0
+    refresh(window, x32)
+    window.mic_button.click()
+    assert x32.receive() == (PULPIT, "ON")
+    assert x32.is_silent()
+
+
 def test_group_stays_muted_if_a_mute_is_lost(window, x32):
     click_orange(window, x32, applied=("/ch/02/mix/on",))
     assert wait_for_commands(window, x32, desk_module.UNMUTE_TIMEOUT_S + 0.5) == []

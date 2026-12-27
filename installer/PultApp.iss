@@ -1,7 +1,7 @@
 ; Setup für Windows, ohne Administratorrechte. Bauen mit:
-;   iscc /DAppVersion=2.7.0 installer\PultApp.iss
+;   iscc /DAppVersion=2.8.0 installer\PultApp.iss
 #ifndef AppVersion
-  #error AppVersion fehlt, zum Beispiel /DAppVersion=2.7.0
+  #error AppVersion fehlt, zum Beispiel /DAppVersion=2.8.0
 #endif
 
 [Setup]

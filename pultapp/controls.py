@@ -45,6 +45,7 @@ class MuteButton(QPushButton):
         self._switch = switch
         self._group = group
         self._shown_on: bool | None = None
+        self._group_muted = False
         self.color = ""
         self.setFixedHeight(50)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -57,13 +58,13 @@ class MuteButton(QPushButton):
         if self.isDown():
             return
         self._shown_on = self._desk.is_on(self._switch)
-        group_muted = self._group is not None and self._desk.is_on(self._group) is False
+        self._group_muted = self._group is not None and self._desk.is_on(self._group) is False
         if self._shown_on is None:
             color = GRAY
         elif not self._shown_on:
             color = RED
         else:
-            color = ORANGE if group_muted else GREEN
+            color = ORANGE if self._group_muted else GREEN
 
         text = self.text_for(color)
         self.setText(text if self._desk.is_confirmed(self._switch) else f"{text} ?")
@@ -84,7 +85,8 @@ class MuteButton(QPushButton):
 class PulpitMicButton(MuteButton):
     """Schaltet das Pult-Mikro und ist in jedem Tab sichtbar.
 
-    Ist er orange, schaltet er die anderen Kanäle stumm und dann die Gruppe an.
+    Ist seine Gruppe stumm, führt ein Klick immer zu Grün: Die anderen Kanäle werden
+    stumm geschaltet, danach gehen Kanal und Gruppe an.
     """
 
     font_size = 25
@@ -97,7 +99,7 @@ class PulpitMicButton(MuteButton):
         return self._label + endings[color]
 
     def _toggle(self) -> None:
-        if self.color == ORANGE:
+        if self._shown_on is not None and self._group_muted:
             self._desk.unmute_group_for(PREACHER, PULPIT)
         else:
             super()._toggle()

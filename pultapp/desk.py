@@ -152,7 +152,7 @@ class Desk(QObject):
         self._command(switch, int(on), lambda: self._mixer.set_on(switch, on))
 
     def unmute_group_for(self, group: Group, channel: Channel) -> None:
-        """Schaltet die Gruppe an, damit nur dieser eine Kanal zu hören ist.
+        """Schaltet Kanal und Gruppe an, sodass nur dieser eine Kanal zu hören ist.
 
         Zuerst werden alle anderen Kanäle stumm geschaltet. Befehle können unterwegs
         verloren gehen. Die Gruppe geht deshalb erst an, wenn das Pult jeden Mute
@@ -177,6 +177,12 @@ class Desk(QObject):
                 "Die Gruppe bleibt stumm, weil das Pult die anderen Kanäle nicht als stumm meldet"
             )
         elif all(s in self._confirmed and self._values[s] == 0 for s in pending.others):
+            self._pending = None
+            # Der Kanal zuerst: Solange die Gruppe stumm ist, hört man ihn noch nicht.
+            if self.is_on(pending.keep) is not True and not self._command(
+                pending.keep, 1, lambda: self._mixer.set_on(pending.keep, True)
+            ):
+                return
             self.set_on(pending.group, True)
         else:
             # Nicht auf die nächste Abfragerunde warten.

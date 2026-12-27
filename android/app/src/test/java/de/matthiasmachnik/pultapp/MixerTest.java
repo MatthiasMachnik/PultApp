@@ -144,6 +144,16 @@ public class MixerTest {
         assertEquals("", desk.error());
     }
 
+    @Test public void mutedChannelIsUnmutedBeforeItsGroup() throws Exception {
+        values.put(PULPIT, 0);
+        clickOrange();
+        values.put("/ch/02/mix/on", 0);
+        values.put("/ch/03/mix/on", 0);
+        answerQueries();
+        assertArrayEquals(Osc.command(PULPIT, "ON"), receive());
+        assertArrayEquals(Osc.command("/dca/1/on", "ON"), receive());
+    }
+
     @Test public void groupStaysMutedIfAMuteIsLost() throws Exception {
         clickOrange();
         values.put("/ch/02/mix/on", 0);

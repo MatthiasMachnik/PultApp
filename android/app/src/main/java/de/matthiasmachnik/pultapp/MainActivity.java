@@ -409,26 +409,26 @@ public final class MainActivity extends Activity implements Updater.Listener {
         return muteButton(address, group, size, null, text);
     }
 
-    /** {@code whenOrange} ersetzt das normale Umschalten, solange der Knopf orange ist. */
+    /** {@code whenGroupMuted} ersetzt das normale Umschalten, solange die Gruppe stumm ist. */
     private Button muteButton(
-            String address, String group, int size, Runnable whenOrange, Text text) {
+            String address, String group, int size, Runnable whenGroupMuted, Text text) {
         Button button = button("", size);
-        Boolean[] shown = {null};
+        Boolean[] shown = {null, false};
         Runnable refresher = () -> {
             // Während des Drückens nicht umschalten: Es gilt, was beim Drücken zu sehen war.
             if (button.isPressed()) return;
             shown[0] = desk.isOn(address);
-            boolean groupMuted = group != null && Boolean.FALSE.equals(desk.isOn(group));
+            shown[1] = group != null && Boolean.FALSE.equals(desk.isOn(group));
             int color = shown[0] == null ? GRAY
                     : !shown[0] ? RED
-                    : groupMuted ? ORANGE : GREEN;
+                    : shown[1] ? ORANGE : GREEN;
             button.setText(text.forColor(color) + (desk.isConfirmed(address) ? "" : " ?"));
             button.setTag(color);
             paint(button, color, 0);
         };
         button.setOnClickListener(view -> {
-            if (whenOrange != null && view.getTag().equals(ORANGE)) {
-                whenOrange.run();
+            if (whenGroupMuted != null && shown[0] != null && shown[1]) {
+                whenGroupMuted.run();
             } else {
                 // Bei unbekanntem Zustand schaltet der erste Klick stumm.
                 desk.setOn(address, Boolean.FALSE.equals(shown[0]));
