@@ -34,7 +34,8 @@ keinen Wert und ändern am Pult nichts. Beim Beenden hören sie auf.
 Die Fader stellen die DCA-Regler der Gruppen. Sie sind gesperrt, solange das Pult
 nicht antwortet, und reagieren nicht auf das Mausrad.
 
-„Pult-Mikro“ unter den Tabs schaltet denselben Kanal 1 wie „Pult“ im Tab „Mikros“.
+„Pult-Mikro“ unter den Tabs schaltet denselben Kanal 1 wie „Pult“ im Tab „Mikros“. Ist
+der Knopf orange, schaltet er stattdessen die Gruppe „Prediger“ an.
 
 ## Cue
 
@@ -95,7 +96,7 @@ nie in den Code. Geht er verloren, muss man die App auf jedem Gerät neu install
 
 ```powershell
 .venv\Scripts\pyinstaller PultApp.spec
-iscc /DAppVersion=2.4.0 installer\PultApp.iss
+iscc /DAppVersion=2.5.0 installer\PultApp.iss
 ```
 
 Das Setup braucht [Inno Setup 6](https://jrsoftware.org/isinfo.php). Die Android-App baut

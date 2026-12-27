@@ -173,6 +173,23 @@ def test_muted_group_turns_its_channels_orange(window, x32):
     assert "Orange" in window.mic_panel.status.text()
 
 
+def test_orange_mic_button_unmutes_the_group(window, x32):
+    x32.values["/dca/1/on"] = 0
+    refresh(window, x32)
+    window.mic_button.click()
+    assert x32.receive() == ("/dca/1/on", "ON")
+    assert x32.is_silent()  # Kanal 1 bleibt unberührt
+    assert window.mic_button.color == GREEN
+
+
+def test_orange_channel_button_still_mutes_the_channel(window, x32):
+    x32.values["/dca/1/on"] = 0
+    refresh(window, x32)
+    window.mic_panel.preacher.channel_buttons[1].click()
+    assert x32.receive() == (PULPIT, "OFF")
+    assert x32.is_silent()
+
+
 def test_mic_button_is_visible_in_every_tab(app, window):
     window.show()
     for index in range(window.tabs.count()):

@@ -122,6 +122,15 @@ public class AppTest {
         press(pulpit);
         press(button(activity, "Gruppe"));
         assertEquals(MainActivity.ORANGE, pulpit.getTag());
+        // Der Kanalknopf im Tab schaltet weiterhin nur den Kanal.
+        press(button(activity, "Pult"));
+        assertEquals(MainActivity.RED, pulpit.getTag());
+        press(pulpit);
+        assertEquals(MainActivity.ORANGE, pulpit.getTag());
+        // Orange: Die Gruppe geht an, der Kanal bleibt an.
+        press(pulpit);
+        assertEquals(MainActivity.GREEN, pulpit.getTag());
+        assertEquals(MainActivity.GREEN, button(activity, "Gruppe").getTag());
     }
 
     @Test public void touchingAFaderDoesNotMoveIt() {
