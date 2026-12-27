@@ -46,4 +46,6 @@ CUES = {
     4: "Special",
     5: "Predigt",
     6: "Ausleitung",
+    7: "Musiker",
+    8: "Stille Zeit",
 }

@@ -371,7 +371,7 @@ public final class MainActivity extends Activity implements Updater.Listener {
                 refresh();
             });
             buttons.put(cue, button);
-            list.addView(button, spaced(new LinearLayout.LayoutParams(dp(280), dp(56))));
+            list.addView(button, spaced(new LinearLayout.LayoutParams(dp(280), dp(48))));
         });
         refreshers.add(() -> {
             Integer marked = markedCue();

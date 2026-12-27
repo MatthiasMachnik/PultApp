@@ -99,7 +99,7 @@ nie in den Code. Geht er verloren, muss man die App auf jedem Gerät neu install
 
 ```powershell
 .venv\Scripts\pyinstaller PultApp.spec
-iscc /DAppVersion=2.6.0 installer\PultApp.iss
+iscc /DAppVersion=2.7.0 installer\PultApp.iss
 ```
 
 Das Setup braucht [Inno Setup 6](https://jrsoftware.org/isinfo.php). Die Android-App baut

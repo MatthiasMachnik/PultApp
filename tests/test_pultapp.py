@@ -64,6 +64,14 @@ def test_layout_matches_mixer_backup():
     assert all(CUE_NAMES[cue] == name for cue, name in CUES.items())
 
 
+def test_repeated_cues_call_their_own_line(window, x32):
+    window.cue_panel.buttons[7].click()
+    assert x32.receive() == ("/-action/gocue", 7)
+    window.cue_panel.buttons[8].click()
+    assert x32.receive() == ("/-action/gocue", 8)
+    assert window.cue_panel.marked == 8
+
+
 def test_tabs(window):
     titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
     assert titles == ["Uhr", "Mikros", "Cue"]

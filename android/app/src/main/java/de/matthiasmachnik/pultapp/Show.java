@@ -42,7 +42,8 @@ final class Show {
 
     static {
         String[] names = {
-            "Stille Zeit", "Musiker", "Einleitung", "Gebet", "Special", "Predigt", "Ausleitung"
+            "Stille Zeit", "Musiker", "Einleitung", "Gebet", "Special", "Predigt", "Ausleitung",
+            "Musiker", "Stille Zeit"
         };
         for (int i = 0; i < names.length; i++) CUES.put(i, names[i]);
     }

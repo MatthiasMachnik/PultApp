@@ -177,11 +177,11 @@ public class MixerTest {
         assertEquals(find(python, "Group\\(\"([^\"]+)\", (\\d+)"),
                 java.util.stream.Stream.of(Show.PREACHER, Show.VOCALS, Show.STREAM)
                         .collect(Collectors.toMap(Show.Group::name, Show.Group::dca)));
-        Map<String, Integer> cues = new HashMap<>();
+        Map<Integer, String> cues = new HashMap<>();
         Pattern.compile("(\\d+): \"([^\"]+)\"").matcher(python).results()
-                .forEach(match -> cues.put(match.group(2), Integer.valueOf(match.group(1))));
-        assertEquals(cues, Show.CUES.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey)));
+                .forEach(match -> cues.put(Integer.valueOf(match.group(1)), match.group(2)));
+        assertEquals(9, cues.size());
+        assertEquals(cues, Show.CUES);
     }
 
     private static Map<String, Integer> find(String text, String pattern) {
