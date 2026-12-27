@@ -84,7 +84,7 @@ class MuteButton(QPushButton):
 class PulpitMicButton(MuteButton):
     """Schaltet das Pult-Mikro und ist in jedem Tab sichtbar.
 
-    Ist er orange, schaltet er die stumme Gruppe an. Der Kanal ist dann schon an.
+    Ist er orange, schaltet er die anderen Kanäle stumm und dann die Gruppe an.
     """
 
     font_size = 25
@@ -98,7 +98,7 @@ class PulpitMicButton(MuteButton):
 
     def _toggle(self) -> None:
         if self.color == ORANGE:
-            self._desk.set_on(PREACHER.switch, True)
+            self._desk.unmute_group_for(PREACHER, PULPIT)
         else:
             super()._toggle()
 

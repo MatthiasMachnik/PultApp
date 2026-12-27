@@ -1,4 +1,5 @@
 import socket
+import struct
 import time
 
 import pytest
@@ -173,13 +174,63 @@ def test_muted_group_turns_its_channels_orange(window, x32):
     assert "Orange" in window.mic_panel.status.text()
 
 
-def test_orange_mic_button_unmutes_the_group(window, x32):
+def answer_open_queries(x32):
+    """Beantwortet, was gerade ansteht, und liefert die Befehle dazwischen."""
+    commands = []
+    x32._socket.settimeout(0.05)
+    while True:
+        try:
+            data, x32.client = x32._socket.recvfrom(1024)
+        except TimeoutError:
+            return commands
+        address = data.split(b"\0")[0].decode()
+        if b"," in data:
+            commands.append((address, data.rstrip(b"\0").split(b"\0")[-1].decode()))
+        else:
+            x32.reply(data + b",i\0\0" + struct.pack(">i", x32.values[address]))
+
+
+def click_orange(window, x32, applied=("/ch/02/mix/on", "/ch/03/mix/on")):
+    """Klickt auf den orangen Knopf. Das Pult führt nur die Mutes in ``applied`` aus."""
     x32.values["/dca/1/on"] = 0
     refresh(window, x32)
+    assert window.mic_button.color == ORANGE
     window.mic_button.click()
-    assert x32.receive() == ("/dca/1/on", "ON")
-    assert x32.is_silent()  # Kanal 1 bleibt unberührt
+    mutes = answer_open_queries(x32)
+    assert mutes == [("/ch/02/mix/on", "OFF"), ("/ch/03/mix/on", "OFF")]
+    x32.values |= dict.fromkeys(applied, 0)
+
+
+def wait_for_commands(window, x32, seconds):
+    commands = []
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline and not commands:
+        window.desk.read_replies()
+        commands = answer_open_queries(x32)
+    return commands
+
+
+def test_orange_mic_button_mutes_others_then_unmutes_the_group(window, x32):
+    click_orange(window, x32)
+    assert wait_for_commands(window, x32, 1.5) == [("/dca/1/on", "ON")]
     assert window.mic_button.color == GREEN
+    buttons = window.mic_panel.preacher.channel_buttons
+    assert [b.color for b in buttons.values()] == [GREEN, RED, RED]
+
+
+def test_group_stays_muted_if_a_mute_is_lost(window, x32):
+    click_orange(window, x32, applied=("/ch/02/mix/on",))
+    assert wait_for_commands(window, x32, desk_module.UNMUTE_TIMEOUT_S + 0.5) == []
+    assert window.mic_button.color == ORANGE
+    assert "Gruppe bleibt stumm" in window.statusBar().currentMessage()
+
+
+@pytest.mark.parametrize("switch", ["/ch/01/mix/on", "/ch/02/mix/on", "/dca/1/on"])
+def test_other_click_cancels_the_unmute(window, x32, switch):
+    click_orange(window, x32)
+    window.desk.set_on(switch, False)
+    assert answer_open_queries(x32) == [(switch, "OFF")]
+    assert wait_for_commands(window, x32, 0.8) == []
 
 
 def test_orange_channel_button_still_mutes_the_channel(window, x32):

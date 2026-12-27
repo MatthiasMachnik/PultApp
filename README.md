@@ -35,7 +35,8 @@ Die Fader stellen die DCA-Regler der Gruppen. Sie sind gesperrt, solange das Pul
 nicht antwortet, und reagieren nicht auf das Mausrad.
 
 „Pult-Mikro“ unter den Tabs schaltet denselben Kanal 1 wie „Pult“ im Tab „Mikros“. Ist
-der Knopf orange, schaltet er stattdessen die Gruppe „Prediger“ an.
+der Knopf orange, schaltet er die anderen Kanäle der Gruppe „Prediger“ stumm und danach
+die Gruppe an. Das geschieht erst, wenn das Pult die Mutes bestätigt hat.
 
 ## Cue
 

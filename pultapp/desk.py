@@ -10,16 +10,30 @@ von Tablets oder X32-Edit gebraucht werden.
 
 from collections.abc import Callable, Iterable
 from contextlib import suppress
+from dataclasses import dataclass
+from functools import partial
 from time import monotonic
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from pultapp.mixer import SHOW_POSITION, Mixer
+from pultapp.show import Channel, Group
 
 QUERY_INTERVAL_MS = 1000
 READ_INTERVAL_MS = 100
 REPLY_TIMEOUT_S = 3.5
 SETTLE_TIME_S = 0.3
+UNMUTE_TIMEOUT_S = 2.0
+
+
+@dataclass(frozen=True)
+class PendingUnmute:
+    """Eine Gruppe, die erst angeht, wenn die anderen Kanäle sicher stumm sind."""
+
+    group: str
+    keep: str
+    others: tuple[str, ...]
+    deadline: float
 
 
 class Desk(QObject):
@@ -35,6 +49,7 @@ class Desk(QObject):
         self._confirmed: set[str] = set()
         self._last_reply: dict[str, float] = {}
         self._ignore_until: dict[str, float] = {}
+        self._pending: PendingUnmute | None = None
 
         self._query_timer = QTimer(self)
         self._query_timer.timeout.connect(self.request_all)
@@ -47,6 +62,7 @@ class Desk(QObject):
         self._read_timer.start(READ_INTERVAL_MS)
 
     def stop(self) -> None:
+        self._pending = None
         self._query_timer.stop()
         self._read_timer.stop()
 
@@ -57,6 +73,7 @@ class Desk(QObject):
         self._confirmed.clear()
         self._last_reply.clear()
         self._ignore_until.clear()
+        self._pending = None
         self.updated.emit()
 
     # Zustand lesen
@@ -100,6 +117,7 @@ class Desk(QObject):
             if now >= self._ignore_until.get(address, 0):
                 self._values[address] = value
                 self._confirmed.add(address)
+        self._continue_unmute(now)
         self.updated.emit()
 
     @staticmethod
@@ -113,22 +131,62 @@ class Desk(QObject):
     # Befehle
 
     def set_on(self, switch: str, on: bool) -> None:
+        pending = self._pending
+        if pending and switch in (pending.group, pending.keep, *pending.others):
+            self._pending = None
         self._command(switch, int(on), lambda: self._mixer.set_on(switch, on))
+
+    def unmute_group_for(self, group: Group, channel: Channel) -> None:
+        """Schaltet die Gruppe an, damit nur dieser eine Kanal zu hören ist.
+
+        Zuerst werden alle anderen Kanäle stumm geschaltet. Befehle können unterwegs
+        verloren gehen. Die Gruppe geht deshalb erst an, wenn das Pult jeden Mute
+        bestätigt hat, sonst bleibt sie stumm und es erscheint eine Meldung.
+        """
+        self._pending = None
+        others = tuple(c.switch for c in group.channels if c != channel)
+        for switch in others:
+            if not self._command(switch, 0, partial(self._mixer.set_on, switch, False)):
+                return
+        self._pending = PendingUnmute(
+            group.switch, channel.switch, others, monotonic() + UNMUTE_TIMEOUT_S
+        )
+
+    def _continue_unmute(self, now: float) -> None:
+        pending = self._pending
+        if pending is None:
+            return
+        if now > pending.deadline:
+            self._pending = None
+            self.send_failed.emit(
+                "Die Gruppe bleibt stumm, weil das Pult die anderen Kanäle nicht als stumm meldet"
+            )
+        elif all(s in self._confirmed and self._values[s] == 0 for s in pending.others):
+            self.set_on(pending.group, True)
+        else:
+            # Nicht auf die nächste Abfragerunde warten.
+            for switch in pending.others:
+                with suppress(OSError):
+                    self._mixer.request(switch)
 
     def set_fader(self, fader: str, level: float) -> None:
         self._command(fader, level, lambda: self._mixer.set_fader(fader, level))
 
     def go_cue(self, cue: int) -> None:
+        self._pending = None
         self._command(SHOW_POSITION, cue, lambda: self._mixer.go_cue(cue))
 
-    def _command(self, address: str, value: float, send: Callable[[], None]) -> None:
+    def _command(self, address: str, value: float, send: Callable[[], None]) -> bool:
+        """Liefert, ob der Befehl abgeschickt wurde."""
         try:
             send()
         except OSError as error:
             self.send_failed.emit(str(error))
-        else:
-            self._values[address] = value
-            self._confirmed.discard(address)
-            self._ignore_until[address] = monotonic() + SETTLE_TIME_S
-            self.send_succeeded.emit()
+            self.updated.emit()
+            return False
+        self._values[address] = value
+        self._confirmed.discard(address)
+        self._ignore_until[address] = monotonic() + SETTLE_TIME_S
+        self.send_succeeded.emit()
         self.updated.emit()
+        return True

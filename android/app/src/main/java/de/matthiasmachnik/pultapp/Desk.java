@@ -17,10 +17,14 @@ import java.util.function.LongSupplier;
 final class Desk {
     static final long REPLY_TIMEOUT_MS = 3500;
     static final long SETTLE_TIME_MS = 300;
+    static final long UNMUTE_TIMEOUT_MS = 2000;
 
     interface Command {
         void send() throws IOException;
     }
+
+    /** Eine Gruppe, die erst angeht, wenn die anderen Kanäle sicher stumm sind. */
+    private record PendingUnmute(String group, String keep, List<String> others, long deadline) {}
 
     private final LongSupplier clock;
     private final List<String> addresses = Show.addresses();
@@ -30,6 +34,7 @@ final class Desk {
     private final Map<String, Long> ignoreUntil = new HashMap<>();
     private Mixer mixer;
     private String error = "";
+    private PendingUnmute pending;
 
     Desk(Mixer mixer, LongSupplier clock) {
         this.mixer = mixer;
@@ -44,6 +49,7 @@ final class Desk {
         confirmed.clear();
         lastReply.clear();
         ignoreUntil.clear();
+        pending = null;
         error = "";
     }
 
@@ -102,6 +108,7 @@ final class Desk {
                 confirmed.add(address);
             }
         });
+        continueUnmute(now);
     }
 
     private static boolean isValid(String address, float value) {
@@ -110,7 +117,54 @@ final class Desk {
         return true;
     }
 
+    /** Bricht ein begonnenes Anschalten ab, zum Beispiel wenn die App in den Hintergrund geht. */
+    void cancelUnmute() {
+        pending = null;
+    }
+
+    /**
+     * Schaltet die Gruppe an, damit nur dieser eine Kanal zu hören ist.
+     *
+     * <p>Zuerst werden alle anderen Kanäle stumm geschaltet. Befehle können unterwegs verloren
+     * gehen. Die Gruppe geht deshalb erst an, wenn das Pult jeden Mute bestätigt hat.
+     */
+    void unmuteGroupFor(Show.Group group, Show.Channel channel) {
+        pending = null;
+        List<String> others = group.channels().stream()
+                .filter(other -> !other.equals(channel)).map(Show.Channel::address).toList();
+        for (String address : others) {
+            if (!command(address, 0, () -> mixer.setOn(address, false))) return;
+        }
+        pending = new PendingUnmute(group.address(), channel.address(), others,
+                clock.getAsLong() + UNMUTE_TIMEOUT_MS);
+    }
+
+    private void continueUnmute(long now) {
+        if (pending == null) return;
+        if (now > pending.deadline()) {
+            pending = null;
+            error = "Die Gruppe bleibt stumm, weil das Pult die anderen Kanäle nicht als stumm "
+                    + "meldet";
+        } else if (pending.others().stream()
+                .allMatch(a -> confirmed.contains(a) && values.get(a) == 0f)) {
+            setOn(pending.group(), true);
+        } else {
+            // Nicht auf die nächste Abfragerunde warten.
+            for (String address : pending.others()) {
+                try {
+                    mixer.request(address);
+                } catch (IOException ignored) {
+                    // Ohne Antwort läuft die Frist ab und es erscheint eine Meldung.
+                }
+            }
+        }
+    }
+
     void setOn(String address, boolean on) {
+        if (pending != null && (address.equals(pending.group()) || address.equals(pending.keep())
+                || pending.others().contains(address))) {
+            pending = null;
+        }
         command(address, on ? 1 : 0, () -> mixer.setOn(address, on));
     }
 
@@ -119,19 +173,22 @@ final class Desk {
     }
 
     void goCue(int cue) {
+        pending = null;
         command(Show.POSITION, cue, () -> mixer.goCue(cue));
     }
 
-    private void command(String address, float value, Command command) {
+    /** Liefert, ob der Befehl abgeschickt wurde. */
+    private boolean command(String address, float value, Command command) {
         try {
             command.send();
         } catch (IOException problem) {
             error = String.valueOf(problem.getMessage());
-            return;
+            return false;
         }
         error = "";
         values.put(address, value);
         confirmed.remove(address);
         ignoreUntil.put(address, clock.getAsLong() + SETTLE_TIME_MS);
+        return true;
     }
 }

@@ -135,6 +135,7 @@ public final class MainActivity extends Activity implements Updater.Listener {
     @Override protected void onStop() {
         handler.removeCallbacks(queryLoop);
         handler.removeCallbacks(readLoop);
+        desk.cancelUnmute();
         connectivity.unregisterNetworkCallback(wifiCallback);
         super.onStop();
     }
@@ -270,7 +271,8 @@ public final class MainActivity extends Activity implements Updater.Listener {
         // Der Mikro-Knopf liegt unter den Seiten und ist deshalb immer sichtbar.
         Map<Integer, String> endings =
                 Map.of(GREEN, " AN", RED, " STUMM", ORANGE, " an, Gruppe stumm", GRAY, "");
-        Button pulpit = muteButton(Show.PULPIT.address(), Show.PREACHER.address(), 22, true,
+        Button pulpit = muteButton(Show.PULPIT.address(), Show.PREACHER.address(), 22,
+                () -> desk.unmuteGroupFor(Show.PREACHER, Show.PULPIT),
                 color -> "Pult-Mikro" + endings.get(color));
         root.addView(pulpit, spaced(new LinearLayout.LayoutParams(-1, dp(64))));
         return root;
@@ -404,12 +406,12 @@ public final class MainActivity extends Activity implements Updater.Listener {
      * stumm. Ein Fragezeichen heißt: vom Pult nicht bestätigt.
      */
     private Button muteButton(String address, String group, int size, Text text) {
-        return muteButton(address, group, size, false, text);
+        return muteButton(address, group, size, null, text);
     }
 
-    /** Mit {@code unmutesGroup} schaltet ein oranger Knopf die stumme Gruppe an. */
+    /** {@code whenOrange} ersetzt das normale Umschalten, solange der Knopf orange ist. */
     private Button muteButton(
-            String address, String group, int size, boolean unmutesGroup, Text text) {
+            String address, String group, int size, Runnable whenOrange, Text text) {
         Button button = button("", size);
         Boolean[] shown = {null};
         Runnable refresher = () -> {
@@ -425,8 +427,8 @@ public final class MainActivity extends Activity implements Updater.Listener {
             paint(button, color, 0);
         };
         button.setOnClickListener(view -> {
-            if (unmutesGroup && view.getTag().equals(ORANGE)) {
-                desk.setOn(group, true);
+            if (whenOrange != null && view.getTag().equals(ORANGE)) {
+                whenOrange.run();
             } else {
                 // Bei unbekanntem Zustand schaltet der erste Klick stumm.
                 desk.setOn(address, Boolean.FALSE.equals(shown[0]));

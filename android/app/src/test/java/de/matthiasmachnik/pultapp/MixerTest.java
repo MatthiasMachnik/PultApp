@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.net.DatagramPacket;
@@ -122,6 +123,39 @@ public class MixerTest {
         values.put(PULPIT, 0);
         answerQueries();
         assertTrue(desk.isConfirmed(PULPIT));
+    }
+
+    private void clickOrange() throws Exception {
+        values.put("/dca/1/on", 0);
+        answerQueries();
+        desk.unmuteGroupFor(Show.PREACHER, Show.PULPIT);
+        assertArrayEquals(Osc.command("/ch/02/mix/on", "OFF"), receive());
+        assertArrayEquals(Osc.command("/ch/03/mix/on", "OFF"), receive());
+        now += Desk.SETTLE_TIME_MS;
+    }
+
+    @Test public void groupIsUnmutedAfterConfirmation() throws Exception {
+        clickOrange();
+        values.put("/ch/02/mix/on", 0);
+        values.put("/ch/03/mix/on", 0);
+        answerQueries();
+        assertArrayEquals(Osc.command("/dca/1/on", "ON"), receive());
+        assertEquals(true, desk.isOn(PULPIT));
+        assertEquals("", desk.error());
+    }
+
+    @Test public void groupStaysMutedIfAMuteIsLost() throws Exception {
+        clickOrange();
+        values.put("/ch/02/mix/on", 0);
+        answerQueries();
+        assertArrayEquals(Osc.query("/ch/02/mix/on"), receive());
+        assertArrayEquals(Osc.query("/ch/03/mix/on"), receive());
+        now += Desk.UNMUTE_TIMEOUT_MS;
+        values.put("/ch/03/mix/on", 0); // zu spät
+        answerQueries();
+        assertEquals(false, desk.isOn("/dca/1/on"));
+        assertTrue(desk.error().contains("Gruppe bleibt stumm"));
+        assertThrows(SocketTimeoutException.class, this::receive);
     }
 
     @Test public void failedCommandChangesNothing() {
