@@ -288,6 +288,9 @@ public class AppTest {
             assertFalse(target.exists());
             assertThrows(IOException.class,
                     () -> Updater.findUpdate("http://example.com/update.json", "1.0.0"));
+            IOException missing = assertThrows(IOException.class,
+                    () -> Updater.findUpdate(base + "/fehlt.json", "1.0.0"));
+            assertTrue(missing.getMessage().contains("keine Fassung zum Herunterladen"));
         } finally {
             server.close();
         }
@@ -302,8 +305,9 @@ public class AppTest {
                     int length = client.getInputStream().read(request);
                     String path = new String(request, 0, length, StandardCharsets.UTF_8)
                             .split(" ")[1];
-                    byte[] data = files.get(path);
-                    client.getOutputStream().write(("HTTP/1.1 200 OK\r\nConnection: close\r\n"
+                    byte[] data = files.getOrDefault(path, new byte[0]);
+                    String status = files.containsKey(path) ? "200 OK" : "404 Not Found";
+                    client.getOutputStream().write(("HTTP/1.1 " + status + "\r\nConnection: close\r\n"
                             + "Content-Length: " + data.length + "\r\n\r\n")
                             .getBytes(StandardCharsets.US_ASCII));
                     client.getOutputStream().write(data);

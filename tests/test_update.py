@@ -76,7 +76,14 @@ def test_same_or_older_release_is_ignored(server, version):
 
 
 def test_missing_file_is_reported(server):
-    with pytest.raises(UpdateError):
+    with pytest.raises(UpdateError, match="keine Fassung zum Herunterladen"):
+        find_update(f"{server.url}/update.json")
+
+
+def test_missing_connection_is_reported(server):
+    server.shutdown()
+    server.server_close()
+    with pytest.raises(UpdateError, match="Internetverbindung"):
         find_update(f"{server.url}/update.json")
 
 

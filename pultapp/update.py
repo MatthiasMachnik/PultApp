@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -78,6 +79,16 @@ def parse_release(data: bytes) -> Release:
     return release
 
 
+def _connection_problem(error: OSError) -> str:
+    if isinstance(error, urllib.error.HTTPError):
+        if error.code == 404:
+            return "Zurzeit ist keine Fassung zum Herunterladen freigegeben."
+        return (
+            f"GitHub antwortet gerade nicht richtig (Fehler {error.code}). Bitte später versuchen."
+        )
+    return "Keine Verbindung zu GitHub. Bitte prüfe die Internetverbindung."
+
+
 def find_update(url: str = UPDATE_URL, current: str = __version__) -> Release | None:
     """Liefert die neueste Fassung oder None, wenn diese hier aktuell ist."""
     _require_https(url)
@@ -85,7 +96,7 @@ def find_update(url: str = UPDATE_URL, current: str = __version__) -> Release | 
         with urllib.request.urlopen(url, timeout=TIMEOUT_S) as response:
             data = response.read(MAX_INFO_BYTES)
     except OSError as error:
-        raise UpdateError(f"Die Updates sind nicht erreichbar: {error}") from error
+        raise UpdateError(_connection_problem(error)) from error
     release = parse_release(data)
     return release if version_key(release.version) > version_key(current) else None
 

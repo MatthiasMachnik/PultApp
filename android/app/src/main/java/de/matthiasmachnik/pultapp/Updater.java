@@ -160,9 +160,19 @@ final class Updater {
         HttpURLConnection connection = (HttpURLConnection) address.openConnection();
         connection.setConnectTimeout(15_000);
         connection.setReadTimeout(15_000);
-        if (connection.getResponseCode() != 200) {
+        int code;
+        try {
+            code = connection.getResponseCode();
+        } catch (IOException error) {
             throw new IOException(
-                    "Die Updates sind nicht erreichbar (Fehler " + connection.getResponseCode() + ").");
+                    "Keine Verbindung zu GitHub. Bitte prüfe die Internetverbindung.", error);
+        }
+        if (code == 404) {
+            throw new IOException("Zurzeit ist keine Fassung zum Herunterladen freigegeben.");
+        }
+        if (code != 200) {
+            throw new IOException("GitHub antwortet gerade nicht richtig (Fehler " + code
+                    + "). Bitte später versuchen.");
         }
         return connection.getInputStream();
     }
