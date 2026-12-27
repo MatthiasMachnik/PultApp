@@ -19,6 +19,7 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.Html;
 import android.text.InputType;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -298,7 +299,7 @@ public final class MainActivity extends Activity implements Updater.Listener {
         column.addView(name, new LinearLayout.LayoutParams(-1, dp(36)));
 
         LinearLayout row = new LinearLayout(this);
-        row.addView(createFader(group), new LinearLayout.LayoutParams(dp(68), -1));
+        row.addView(createFader(group), new LinearLayout.LayoutParams(dp(80), -1));
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams first = spaced(new LinearLayout.LayoutParams(-1, dp(56)));
@@ -601,6 +602,9 @@ public final class MainActivity extends Activity implements Updater.Listener {
         button.setTextColor(0xFFFFFFFF);
         button.setAllCaps(false);
         button.setMaxLines(1);
+        // Lange Namen mit Fragezeichen werden kleiner statt abgeschnitten.
+        button.setAutoSizeTextTypeUniformWithConfiguration(
+                11, size, 1, TypedValue.COMPLEX_UNIT_SP);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setPadding(dp(6), 0, dp(6), 0);

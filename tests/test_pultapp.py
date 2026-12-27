@@ -6,12 +6,13 @@ import time
 import pytest
 from PySide6.QtCore import QPoint, QPointF, QSize, Qt, QTime
 from PySide6.QtGui import QWheelEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QMessageBox, QTextBrowser
 
 from pultapp import __main__ as main_module
 from pultapp import clock as clock_module
 from pultapp import desk as desk_module
-from pultapp.controls import GRAY, GREEN, ORANGE, RED, level_to_text
+from pultapp.controls import GRAY, GREEN, ORANGE, RED, FaderSlider, db_to_level, level_to_text
 from pultapp.main_window import ICON, MainWindow
 from pultapp.mixer import SHOW_CONTROL, SHOW_POSITION, OscMixer, SimulatedMixer
 from pultapp.settings import is_valid_ip
@@ -732,3 +733,68 @@ def test_mode_at_start(app, settings, x32, monkeypatch, arguments, saved, simula
     assert windows[0].desk.simulated is simulated
     assert x32.is_silent() is simulated
     assert settings.simulation is saved
+
+
+# Bedienung der Fader mit der Maus
+
+
+@pytest.fixture
+def fader(app, window, x32):
+    window.tabs.setCurrentIndex(1)
+    window.show()
+    refresh(window, x32)
+    window.desk.read_replies()
+    return window.mic_panel.vocals.fader.slider
+
+
+def test_single_click_does_not_move_fader(fader, x32):
+    for y in (5, fader.height() // 2, fader.height() - 5):
+        QTest.mouseClick(fader, Qt.MouseButton.LeftButton, pos=QPoint(40, y))
+        QTest.qWait(QApplication.doubleClickInterval() + 20)
+    assert fader.value() == 512
+    assert x32.is_silent()
+
+
+def test_double_click_sets_fader_to_zero_db(fader, x32):
+    position = QPoint(40, fader.height() - 5)
+    QTest.mouseClick(fader, Qt.MouseButton.LeftButton, pos=position)
+    assert x32.is_silent()
+    QTest.mouseDClick(fader, Qt.MouseButton.LeftButton, pos=position)
+    assert x32.receive() == ("/dca/2/fader", pytest.approx(0.75, abs=0.001))
+    assert fader.parent().label.text() == "0.0 dB"
+    assert not fader.isSliderDown()
+
+
+def test_locked_fader_ignores_mouse(app, window, x32):
+    window.tabs.setCurrentIndex(1)
+    window.show()
+    slider = window.mic_panel.vocals.fader.slider
+    QTest.mouseDClick(slider, Qt.MouseButton.LeftButton, pos=QPoint(40, 50))
+    assert slider.value() == 0
+    assert x32.is_silent()
+
+
+def test_fader_follows_the_mouse(fader):
+    start = QPoint(40, 100)
+    QTest.mousePress(fader, Qt.MouseButton.LeftButton, pos=start)
+    QTest.mouseMove(fader, start + QPoint(0, 10))
+    assert fader.value() == 512
+    QTest.mouseMove(fader, start + QPoint(0, 30))
+    moved = fader.position_y(fader.value() / 1023) - fader.position_y(512 / 1023)
+    assert moved == pytest.approx(20, abs=0.5)
+    QTest.mouseRelease(fader, Qt.MouseButton.LeftButton, pos=start + QPoint(0, 30))
+    assert not fader.isSliderDown()
+
+
+@pytest.mark.parametrize("db", FaderSlider.SCALE)
+def test_fader_scale_matches_the_display(db):
+    assert level_to_text(db_to_level(db)) == f"{db:.1f} dB"
+
+
+@pytest.mark.parametrize("value", [0, 300, 767, 1023])
+def test_white_line_marks_the_position(fader, value):
+    fader.setValue(value)
+    image = fader.grab().toImage()
+    x = FaderSlider.SCALE_WIDTH + (fader.width() - FaderSlider.SCALE_WIDTH) // 2 + 12
+    white = [y for y in range(image.height()) if image.pixelColor(x, y).lightness() > 250]
+    assert sum(white) / len(white) + 0.5 == pytest.approx(fader.position_y(value / 1023), abs=1)

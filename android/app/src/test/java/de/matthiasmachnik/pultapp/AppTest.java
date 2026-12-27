@@ -157,14 +157,46 @@ public class AppTest {
                 view -> view.getText().toString().equals("0.0 dB")).size());
         touch(fader, MotionEvent.ACTION_DOWN, 100);
         touch(fader, MotionEvent.ACTION_MOVE, 200);
-        touch(fader, MotionEvent.ACTION_UP, 200);
+        touch(fader, MotionEvent.ACTION_MOVE, 300);
+        touch(fader, MotionEvent.ACTION_UP, 300);
         run(1500);
         assertEquals(1, find(activity.getWindow().getDecorView(), TextView.class,
                 view -> view.getText().toString().equals("0.0 dB")).size());
     }
 
+    @Test public void doubleTapSetsAFaderToZeroDb() {
+        MainActivity activity = startSimulation();
+        List<Float> levels = new ArrayList<>();
+        FaderView fader = new FaderView(activity, (level, finished) -> levels.add(level));
+        fader.layout(0, 0, 200, 800);
+        fader.setLevel(0.3f);
+        doubleTap(fader); // gesperrt
+        assertEquals(List.of(), levels);
+        fader.setEnabled(true);
+        tap(fader, 1000);
+        tap(fader, 5000); // zu langsam für ein doppeltes Antippen
+        assertEquals(List.of(), levels);
+        doubleTap(fader);
+        assertEquals(List.of(FaderView.ZERO_DB), levels);
+    }
+
+    private static void doubleTap(FaderView fader) {
+        tap(fader, 10_000);
+        tap(fader, 10_200);
+    }
+
+    private static void tap(FaderView fader, long time) {
+        touch(fader, MotionEvent.ACTION_DOWN, 700, time);
+        touch(fader, MotionEvent.ACTION_MOVE, 702, time + 20);
+        touch(fader, MotionEvent.ACTION_UP, 702, time + 50);
+    }
+
     private static void touch(View view, int action, float y) {
-        MotionEvent event = MotionEvent.obtain(0, 0, action, 10, y, 0);
+        touch(view, action, y, 0);
+    }
+
+    private static void touch(View view, int action, float y, long time) {
+        MotionEvent event = MotionEvent.obtain(time, time, action, 10, y, 0);
         view.onTouchEvent(event);
         event.recycle();
     }

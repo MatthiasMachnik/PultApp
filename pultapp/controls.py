@@ -1,8 +1,18 @@
 """Bedienelemente für das Mischpult."""
 
-from PySide6.QtCore import QSignalBlocker, Qt, QTimer
-from PySide6.QtGui import QWheelEvent
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSignalBlocker, Qt, QTimer
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QLinearGradient,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import (
+    QApplication,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -121,11 +131,140 @@ def level_to_text(level: float) -> str:
     return f"{round(db, 1) + 0.0:.1f} dB"
 
 
+def db_to_level(db: float) -> float:
+    """Umkehrung von ``level_to_text`` ab -60 dB."""
+    if db >= -10:
+        return (db + 30) / 40
+    if db >= -30:
+        return (db + 50) / 80
+    return (db + 70) / 160
+
+
 class FaderSlider(QSlider):
-    """Schieberegler, der nicht versehentlich mit dem Mausrad verstellt wird."""
+    """Fader im Stil des X32. Die weiße Linie der Kappe liegt genau auf der Stellung.
+
+    Die Kappe springt nie zum Mauszeiger, sondern folgt nur dessen Bewegung. Ein
+    einfacher Klick und das Mausrad verstellen deshalb nichts. Ein Doppelklick
+    stellt den Fader auf 0 dB.
+    """
+
+    CAP_WIDTH = 38
+    CAP_HEIGHT = 66
+    SCALE_WIDTH = 24
+    SCALE = (10, 5, 0, -5, -10, -20, -30, -40, -50, -60)
+
+    def __init__(self) -> None:
+        super().__init__(Qt.Orientation.Vertical)
+        self.setRange(0, FADER_STEPS)
+        self.setFixedWidth(self.SCALE_WIDTH + self.CAP_WIDTH + 22)
+        self.setMinimumHeight(200)
+        self._grab_y: float | None = None
+        self._grab_value = 0
+        self._dragging = False
+
+    def _travel(self) -> int:
+        return max(1, self.height() - self.CAP_HEIGHT)
+
+    def position_y(self, level: float) -> float:
+        """Höhe der Mittellinie für eine Stellung zwischen 0 und 1."""
+        return self.CAP_HEIGHT / 2 + (1 - level) * self._travel()
+
+    # Bedienung
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         event.ignore()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._grab_y = event.position().y()
+            self._grab_value = self.value()
+            self._dragging = False
+            self.setSliderDown(True)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._grab_y is None:
+            return
+        distance = self._grab_y - event.position().y()
+        if not self._dragging:
+            # Ein leichtes Zittern beim Klicken zählt nicht als Ziehen.
+            if abs(distance) < QApplication.startDragDistance() / 2:
+                return
+            self._dragging = True
+            self._grab_y = event.position().y()
+            return
+        self.setValue(self._grab_value + round(distance / self._travel() * FADER_STEPS))
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._release()
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.setValue(round(db_to_level(0) * FADER_STEPS))
+
+    def changeEvent(self, event: QEvent) -> None:
+        # Reißt die Verbindung beim Ziehen ab, bleibt der Fader stehen.
+        if event.type() == QEvent.Type.EnabledChange and not self.isEnabled():
+            self._release()
+        super().changeEvent(event)
+
+    def _release(self) -> None:
+        self._grab_y = None
+        self._dragging = False
+        self.setSliderDown(False)
+
+    # Zeichnen
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            center = self.SCALE_WIDTH + (self.width() - self.SCALE_WIDTH) / 2
+            self._draw_scale(painter, center)
+            self._draw_cap(painter, center, self.position_y(self.value() / FADER_STEPS))
+
+    def _draw_scale(self, painter: QPainter, center: float) -> None:
+        font = QFont(painter.font())
+        font.setPixelSize(11)
+        painter.setFont(font)
+        marks = [(str(abs(db)), db_to_level(db), db == 0) for db in self.SCALE]
+        for text, level, is_zero in [*marks, ("∞", 0.0, False)]:
+            y = self.position_y(level)
+            painter.setPen(QPen(QColor("#f5f5f5" if is_zero else "#8c8c8c"), 2 if is_zero else 1))
+            painter.drawLine(QPointF(center - 24, y), QPointF(center - 8, y))
+            painter.drawLine(QPointF(center + 8, y), QPointF(center + 24, y))
+            box = QRectF(0, y - 8, self.SCALE_WIDTH - 5, 16)
+            painter.drawText(box, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, text)
+
+        painter.setPen(QPen(QColor("#5f5f5f"), 1))
+        painter.setBrush(QColor("#0c0c0c"))
+        top, bottom = self.position_y(1), self.position_y(0)
+        painter.drawRoundedRect(QRectF(center - 3, top - 4, 6, bottom - top + 8), 3, 3)
+
+    def _draw_cap(self, painter: QPainter, center: float, y: float) -> None:
+        width, height = self.CAP_WIDTH, self.CAP_HEIGHT
+        cap = QRectF(center - width / 2, y - height / 2 + 1, width, height - 2)
+        # Die Kappe ist zur Mitte hin eingewölbt.
+        shading = QLinearGradient(cap.topLeft(), cap.bottomLeft())
+        colors = ("#6e6e6e", "#4a4a4a", "#1c1c1c", "#3c3c3c", "#2a2a2a")
+        for stop, color in zip((0.0, 0.12, 0.48, 0.88, 1.0), colors, strict=True):
+            shading.setColorAt(stop, QColor(color))
+        painter.setPen(QPen(QColor("#050505"), 1))
+        painter.setBrush(shading)
+        painter.drawRoundedRect(cap, 4, 4)
+
+        for offset in (10, 16, 22):
+            for side in (-1, 1):
+                groove = y + side * offset
+                painter.setPen(QPen(QColor("#0e0e0e"), 1.5))
+                painter.drawLine(QPointF(cap.left() + 4, groove), QPointF(cap.right() - 4, groove))
+                painter.setPen(QPen(QColor("#707070"), 0.7))
+                painter.drawLine(
+                    QPointF(cap.left() + 4, groove + 1.4), QPointF(cap.right() - 4, groove + 1.4)
+                )
+
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#ffffff" if self.isEnabled() else "#8c8c8c"))
+        painter.drawRect(QRectF(cap.left() + 1, y - 1.5, width - 2, 3))
 
 
 class GroupFader(QWidget):
@@ -139,14 +278,13 @@ class GroupFader(QWidget):
         super().__init__()
         self._desk = desk
         self._fader = fader
-        self.slider = FaderSlider(Qt.Orientation.Vertical)
-        self.slider.setRange(0, FADER_STEPS)
+        self.slider = FaderSlider()
         self.slider.setSingleStep(5)
         self.slider.setPageStep(25)  # etwa 1 dB im oberen Bereich
         self.slider.valueChanged.connect(self._moved)
         self.label = QLabel()
         self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.label.setFixedWidth(65)
+        self.label.setFixedWidth(self.slider.width())
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
