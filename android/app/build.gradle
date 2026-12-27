@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Die Versionsnummer steht nur in pultapp/__init__.py.
+def init = rootProject.file('../pultapp/__init__.py').getText('UTF-8')
+def version = (init =~ /__version__ = "(\d+)\.(\d+)\.(\d+)"/)[0]
+def released = (init =~ /RELEASE_DATE = "([\d.]+)"/)[0][1]
+
+android {
+    namespace 'de.matthiasmachnik.pultapp'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'de.matthiasmachnik.pultapp'
+        minSdk 33
+        // Ab 37 braucht die App die Erlaubnis ACCESS_LOCAL_NETWORK für das Pult.
+        targetSdk 36
+        versionName "${version[1]}.${version[2]}.${version[3]}"
+        versionCode version[1].toInteger() * 10000 + version[2].toInteger() * 100 + version[3].toInteger()
+        buildConfigField 'String', 'RELEASE_DATE', "\"$released\""
+    }
+
+    // Dieselben Hilfetexte wie unter Windows
+    sourceSets { main { assets.srcDirs = ['../../pultapp/help'] } }
+
+    buildFeatures { buildConfig true }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Jedes Update muss mit demselben Schlüssel signiert sein, sonst lehnt Android es ab.
+    signingConfigs {
+        release {
+            if (System.getenv('PULTAPP_KEYSTORE')) {
+                storeFile file(System.getenv('PULTAPP_KEYSTORE'))
+                storePassword System.getenv('PULTAPP_KEYSTORE_PASSWORD')
+                keyAlias 'pultapp'
+                keyPassword System.getenv('PULTAPP_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('PULTAPP_KEYSTORE')) signingConfig signingConfigs.release
+        }
+    }
+
+    testOptions { unitTests { includeAndroidResources = true } }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}

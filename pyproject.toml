@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pultapp"
+dynamic = ["version"]
+description = "Uhr und Fernbedienung für das Mischpult Behringer X32"
+authors = [{ name = "Matthias Machnik" }]
+requires-python = ">=3.11"
+dependencies = [
+    "PySide6-Essentials>=6.7,<7",
+    "python-osc>=1.9,<3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+build = ["pyinstaller>=6.10"]
+
+[project.gui-scripts]
+pultapp = "pultapp.__main__:main"
+
+[tool.setuptools]
+packages = ["pultapp"]
+
+[tool.setuptools.dynamic]
+version = { attr = "pultapp.__version__" }
+
+[tool.setuptools.package-data]
+pultapp = ["resources/*", "help/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+strict = true
+files = ["pultapp"]

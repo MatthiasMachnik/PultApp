@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drei Fader -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M38,34V74M54,34V74M70,34V74"
+        android:strokeColor="#A5A5A5" android:strokeWidth="4" android:strokeLineCap="round" />
+    <path android:pathData="M32,42h12v8h-12zM64,46h12v8h-12z" android:fillColor="#F5F5F5" />
+    <path android:pathData="M48,58h12v8h-12z" android:fillColor="#2ECC40" />
+</vector>
