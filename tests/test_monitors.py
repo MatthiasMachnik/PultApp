@@ -245,9 +245,11 @@ def test_mouse_wheel_does_not_change_the_channel(window):
 def test_sum_stays_visible_on_the_left_while_channels_scroll(app, window):
     window.resize(500, 700)
     window.tabs.setCurrentIndex(3 + KEYB)
+    panel = window.monitor_panels[KEYB]
+    for number, strip in enumerate(panel.strips[4:], 5):
+        choose(strip, number)  # 16 Kanäle sind überall breiter als das Fenster
     window.show()
     app.processEvents()
-    panel = window.monitor_panels[KEYB]
 
     def left(widget):
         return widget.mapTo(panel, QPoint(0, 0)).x()
