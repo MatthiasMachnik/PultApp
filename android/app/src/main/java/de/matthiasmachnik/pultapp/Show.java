@@ -173,8 +173,8 @@ final class Show {
     static final int MIC_SLOTS = 6;
 
     static final int BUS_COUNT = 16;
-    static final List<Monitor> MONITORS = List.of(new Monitor("Monitor Keyb", 11),
-            new Monitor("Monitor Pult", 12), new Monitor("Monitor Key2", 13));
+    static final List<Monitor> MONITORS = List.of(new Monitor("Monitor Pult", 12),
+            new Monitor("Monitor Keyb", 11), new Monitor("Monitor Key2", 13));
     static final int MONITOR_SLOTS = 16;
 
     /** Kanäle eines Monitors, solange man nichts anderes wählt. Bei anderen Bussen ist er leer. */

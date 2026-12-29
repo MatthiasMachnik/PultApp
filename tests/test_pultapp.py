@@ -75,7 +75,7 @@ def test_repeated_cues_call_their_own_line(window, x32):
 
 def test_tabs(window):
     titles = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-    assert titles == ["Uhr", "Mikros", "Cue", "Monitor Keyb", "Monitor Pult", "Monitor Key2"]
+    assert titles == ["Uhr", "Mikros", "Cue", "Monitor Pult", "Monitor Keyb", "Monitor Key2"]
 
 
 # Was gesendet wird

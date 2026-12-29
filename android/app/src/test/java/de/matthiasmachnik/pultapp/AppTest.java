@@ -233,7 +233,7 @@ public class AppTest {
         MainActivity activity = startSimulation();
         var size = activity.getResources().getDisplayMetrics();
         for (String tab : new String[] {
-            "Uhr", "Mikros", "Cue", "Monitor\nKeyb", "Monitor\nPult", "Monitor\nKey2"}) {
+            "Uhr", "Mikros", "Cue", "Monitor\nPult", "Monitor\nKeyb", "Monitor\nKey2"}) {
             press(button(activity, tab));
             View root = layout(activity, size.widthPixels / size.density, size.heightPixels / size.density);
             Bitmap picture = Bitmap.createBitmap(
@@ -380,6 +380,21 @@ public class AppTest {
                 org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
         popup.getMenu().performIdentifierAction(number, 0);
         run(50);
+    }
+
+    @Test public void pulpitMonitorMovesToTheFrontOnce() {
+        android.content.SharedPreferences settings = RuntimeEnvironment
+                .getApplication().getSharedPreferences("order", 0);
+        assertEquals(12, Show.MONITORS.get(0).bus());
+        assertEquals(Show.MONITORS, LayoutStore.load(settings).monitors());
+        List<Show.Monitor> old = List.of(new Show.Monitor("Klavier", 11),
+                new Show.Monitor("Monitor Pult", 12), new Show.Monitor("Monitor Key2", 13));
+        Show.Layout layout = new Show.Layout(Show.PREACHER, Show.VOCALS, old);
+        LayoutStore.save(settings, layout);
+        assertEquals("selbst gewählt", old, LayoutStore.load(settings).monitors());
+        settings.edit().remove("monitor order").apply();
+        assertEquals(List.of(old.get(1), old.get(0), old.get(2)),
+                LayoutStore.load(settings).monitors());
     }
 
     @Test public void configurationIsAppliedAndSaved() {

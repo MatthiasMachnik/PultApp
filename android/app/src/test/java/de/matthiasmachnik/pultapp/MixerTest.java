@@ -221,7 +221,7 @@ public class MixerTest {
     }
 
     @Test public void onlyTheVisibleMonitorIsQueried() throws Exception {
-        Show.Monitor monitor = Show.MONITORS.get(1);
+        Show.Monitor monitor = Show.MONITORS.get(0);
         int[] channels = new int[Show.MONITOR_SLOTS];
         channels[2] = 5;
         List<String> wanted = List.of("/bus/12/mix/on", "/bus/12/mix/fader", "/dca/7/on",
@@ -268,7 +268,7 @@ public class MixerTest {
     }
 
     @Test public void savedSelectionIsChecked() {
-        Show.Monitor monitor = Show.MONITORS.get(0);
+        Show.Monitor monitor = Show.MONITORS.get(1);
         int[] usual = {1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         for (String bad : new String[] {"", "x", "1-2", "1-1-0-0-0-0-0-0-0-0-0-0-0-0-0-0",
             "33-0-0-0-0-0-0-0-0-0-0-0-0-0-0-0"}) {

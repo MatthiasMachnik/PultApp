@@ -107,6 +107,7 @@ class AppSettings:
             numbers = [channel.number for channel in group.channels]
             numbers += [0] * (MIC_SLOTS - len(numbers))
             self._store.setValue(f"mics dca {group.dca}", "-".join(map(str, numbers)))
+        self._store.setValue("monitor order", 2)
         for index, monitor in enumerate(layout.monitors, 1):
             self._store.setValue(f"monitor tab {index} bus", monitor.bus)
             self._store.setValue(f"monitor tab {index} name", monitor.name)
@@ -129,7 +130,12 @@ class AppSettings:
             result.append(Monitor(name or f"Bus {bus}", bus))
         buses = {monitor.bus for monitor in result}
         valid = len(buses) == len(MONITORS) and all(1 <= bus <= BUS_COUNT for bus in buses)
-        return tuple(result) if valid else MONITORS
+        if not valid:
+            return MONITORS
+        # Bis 2.10 stand "Monitor Pult" (Bus 12) an zweiter Stelle, seitdem vorn.
+        if not self._store.contains("monitor order") and result[1].bus == 12:
+            result[:2] = reversed(result[:2])
+        return tuple(result)
 
     @property
     def window_size(self) -> QSize:

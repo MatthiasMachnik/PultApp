@@ -80,7 +80,7 @@ def test_other_bus_for_a_monitor(window, settings, x32):
     row.name.setText("Monitor Chor")
     window.tabs.setCurrentIndex(5)
     save(window, dialog)
-    assert titles(window)[3:] == ["Monitor Keyb", "Monitor Pult", "Monitor Chor"]
+    assert titles(window)[3:] == ["Monitor Pult", "Monitor Keyb", "Monitor Chor"]
     panel = window.monitor_panels[2]
     assert window.tabs.currentWidget() is panel
     assert panel.channels == [0] * 16
@@ -98,10 +98,19 @@ def test_own_name_survives_a_bus_change(settings):
     assert row.monitor == Monitor("Klavier", 14)
 
 
+def test_pulpit_monitor_moves_to_the_front_once(settings):
+    assert settings.layout.monitors == MONITORS
+    old = (Monitor("Klavier", 11), Monitor("Monitor Pult", 12), Monitor("Monitor Key2", 13))
+    settings.layout = Layout(monitors=old)
+    assert settings.layout.monitors == old  # selbst so gewählt
+    settings._store.remove("monitor order")  # von 2.10 gespeichert
+    assert settings.layout.monitors == (old[1], old[0], old[2])
+
+
 def test_everything_can_be_chosen_only_once(settings):
     dialog = ConfigDialog(settings)
     assert not dialog.mics[2][5].model().item(1).isEnabled()  # Pult liegt bei Prediger
-    assert not dialog.monitors[0].bus.model().item(11).isEnabled()  # Bus 12
+    assert not dialog.monitors[0].bus.model().item(10).isEnabled()  # Bus 11
     dialog.mics[1][0].number = 0
     assert dialog.mics[2][5].model().item(1).isEnabled()
 

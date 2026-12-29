@@ -2,6 +2,7 @@ package de.matthiasmachnik.pultapp;
 
 import android.content.SharedPreferences;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -29,6 +30,7 @@ final class LayoutStore {
         for (Show.Group group : layout.groups()) {
             editor.putString("mics dca " + group.dca(), Show.join(slots(group)));
         }
+        editor.putInt("monitor order", 2);
         for (int i = 0; i < layout.monitors().size(); i++) {
             editor.putInt("monitor tab " + (i + 1) + " bus", layout.monitors().get(i).bus());
             editor.putString("monitor tab " + (i + 1) + " name", layout.monitors().get(i).name());
@@ -56,6 +58,10 @@ final class LayoutStore {
             String name = settings.getString("monitor tab " + (i + 1) + " name", usual.name());
             if (bus < 1 || bus > Show.BUS_COUNT || !used.add(bus)) return Show.MONITORS;
             result.add(new Show.Monitor(name.isBlank() ? "Bus " + bus : name.strip(), bus));
+        }
+        // Bis 2.10 stand "Monitor Pult" (Bus 12) an zweiter Stelle, seitdem vorn.
+        if (!settings.contains("monitor order") && result.get(1).bus() == 12) {
+            Collections.swap(result, 0, 1);
         }
         return result;
     }

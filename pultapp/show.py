@@ -96,7 +96,7 @@ STREAM = Group("Stream", 8)
 MIC_SLOTS = 6
 
 BUS_COUNT = 16
-MONITORS = (Monitor("Monitor Keyb", 11), Monitor("Monitor Pult", 12), Monitor("Monitor Key2", 13))
+MONITORS = (Monitor("Monitor Pult", 12), Monitor("Monitor Keyb", 11), Monitor("Monitor Key2", 13))
 MONITOR_SLOTS = 16
 
 # Kanäle eines Monitors, solange man nichts anderes wählt. Bei anderen Bussen ist er leer.

@@ -12,7 +12,7 @@ from pultapp.main_window import MainWindow
 from pultapp.mixer import OscMixer
 from pultapp.show import MONITORS, TAP_SUBGROUP
 
-KEYB, PULT, KEY2 = range(3)
+PULT, KEYB, KEY2 = range(3)
 POST = 4
 
 
@@ -72,8 +72,8 @@ def test_default_channels(window):
         [strip.chooser.currentText() for strip in panel.strips if strip.channel]
         for panel in window.monitor_panels
     ] == [
-        ["Pult", "Prediger", "Übersetzer", "Gesangleiter"],
         ["Pult", "Prediger", "Übersetzer", "Gesangleiter", "Grün", "Rot", "Keys L", "Keys R"],
+        ["Pult", "Prediger", "Übersetzer", "Gesangleiter"],
         ["Pult", "Prediger", "Übersetzer", "Gesangleiter", "Keys L", "Keys R"],
     ]
     assert all(len(panel.strips) == 16 for panel in window.monitor_panels)
@@ -106,7 +106,7 @@ def test_full_monitor_stays_within_limits(window, x32):
 def test_opening_a_monitor_asks_at_once_when_running(window, x32):
     window.desk.start()
     answer(x32)
-    window.tabs.setCurrentIndex(3)
+    window.tabs.setCurrentIndex(3 + KEYB)
     queries, commands = answer(x32)
     assert set(window.monitor_panels[KEYB].addresses()) <= set(queries)
     assert commands == []
@@ -135,7 +135,7 @@ def test_each_fader_controls_its_own_send(window, x32, index):
 
 
 def test_fader_is_locked_until_the_level_is_known(window, x32):
-    window.tabs.setCurrentIndex(3)
+    window.tabs.setCurrentIndex(3 + KEYB)
     strip = window.monitor_panels[KEYB].strips[0]
     assert not strip.fader.slider.isEnabled()
     assert strip.fader.label.text() == "?"
@@ -244,7 +244,7 @@ def test_mouse_wheel_does_not_change_the_channel(window):
 
 def test_sum_stays_visible_on_the_left_while_channels_scroll(app, window):
     window.resize(500, 700)
-    window.tabs.setCurrentIndex(3)
+    window.tabs.setCurrentIndex(3 + KEYB)
     window.show()
     app.processEvents()
     panel = window.monitor_panels[KEYB]
