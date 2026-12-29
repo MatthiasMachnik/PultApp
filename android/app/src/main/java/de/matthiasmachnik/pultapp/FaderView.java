@@ -63,6 +63,12 @@ final class FaderView extends View {
         return touched;
     }
 
+    /** Lässt den Fader los. Der Finger bewegt ihn erst nach erneutem Antippen wieder. */
+    void release() {
+        touched = false;
+        lastTap = -1;
+    }
+
     static float dbToLevel(float db) {
         return db >= -10 ? (db + 30) / 40 : db >= -30 ? (db + 50) / 80 : (db + 70) / 160;
     }
@@ -137,6 +143,8 @@ final class FaderView extends View {
                     int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
                     if (Math.abs(startY - event.getY()) < slop) return true;
                     dragging = true;
+                    // Ab jetzt verschiebt der Finger nur den Fader und nicht die ganze Reihe.
+                    getParent().requestDisallowInterceptTouchEvent(true);
                     startY = event.getY();
                 }
                 float next = startLevel + (startY - event.getY()) / travel();

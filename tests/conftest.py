@@ -5,7 +5,7 @@ import sys
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 import pytest
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QEvent, QSettings
 from PySide6.QtWidgets import QApplication
 
 from pultapp.settings import AppSettings
@@ -26,6 +26,16 @@ sys.addaudithook(_only_loopback)
 @pytest.fixture(scope="session")
 def app():
     return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture(autouse=True)
+def close_windows():
+    """Räumt die Fenster nach jedem Test weg, sonst wird jeder weitere Test langsamer."""
+    yield
+    if QApplication.instance():
+        for widget in QApplication.topLevelWidgets():
+            widget.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture

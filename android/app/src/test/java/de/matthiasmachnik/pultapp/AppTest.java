@@ -232,23 +232,46 @@ public class AppTest {
     private void pictures(String name) throws IOException {
         MainActivity activity = startSimulation();
         var size = activity.getResources().getDisplayMetrics();
-        for (String tab : new String[] {"Uhr", "Mikros", "Cue"}) {
+        for (String tab : new String[] {
+            "Uhr", "Mikros", "Cue", "Monitor\nKeyb", "Monitor\nPult", "Monitor\nKey2"}) {
             press(button(activity, tab));
             View root = layout(activity, size.widthPixels / size.density, size.heightPixels / size.density);
             Bitmap picture = Bitmap.createBitmap(
                     root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888);
             root.draw(new Canvas(picture));
-            File file = new File("build/pictures/" + name + "-" + tab.toLowerCase() + ".png");
+            File file = new File("build/pictures/" + name + "-" + tab.toLowerCase().replace('\n', '-') + ".png");
             file.getParentFile().mkdirs();
             try (FileOutputStream out = new FileOutputStream(file)) {
                 picture.compress(Bitmap.CompressFormat.PNG, 100, out);
             }
+            if (tab.equals("Uhr")) configPicture(activity, name, size);
             for (Button shown : find(root, Button.class, View::isShown)) {
                 if (shown.getLayout() == null) continue;
-                assertEquals("Text abgeschnitten: " + shown.getText(), 1, shown.getLineCount());
-                assertEquals(shown.getText().length(), shown.getLayout().getLineEnd(0));
+                int lines = shown.getText().toString().contains("\n") ? 2 : 1;
+                assertEquals("Text abgeschnitten: " + shown.getText(), lines, shown.getLineCount());
+                assertEquals(shown.getText().length(), shown.getLayout().getLineEnd(lines - 1));
             }
         }
+    }
+
+    private void configPicture(MainActivity activity, String name,
+            android.util.DisplayMetrics size) throws IOException {
+        activity.editConfig();
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        View root = dialog.getWindow().getDecorView();
+        int width = Math.min(size.widthPixels, Math.round(560 * size.density));
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(size.heightPixels, View.MeasureSpec.AT_MOST));
+        root.layout(0, 0, root.getMeasuredWidth(), root.getMeasuredHeight());
+        Bitmap picture = Bitmap.createBitmap(
+                root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(picture));
+        File file = new File("build/pictures/" + name + "-konfiguration.png");
+        file.getParentFile().mkdirs();
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            picture.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+        dialog.dismiss();
     }
 
     private static View layout(MainActivity activity, float widthDp, float heightDp) {
@@ -260,6 +283,144 @@ public class AppTest {
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         root.layout(0, 0, width, height);
         return root;
+    }
+
+    // Monitore
+
+    private static List<Button> choosers(MainActivity activity) {
+        return find(activity.getWindow().getDecorView(), Button.class,
+                view -> view.isShown() && "Kanal wählen".contentEquals(
+                        String.valueOf(view.getTooltipText())));
+    }
+
+    @Test public void choosingAChannelIsSavedAndOnlyChangesTheView() {
+        MainActivity activity = startSimulation();
+        press(button(activity, "Monitor\nKeyb"));
+        run(300);
+        List<Button> choosers = choosers(activity);
+        assertEquals(16, choosers.size());
+        assertEquals("Gesangleiter", choosers.get(3).getText().toString());
+        assertEquals("–  ▾", choosers.get(4).getText().toString());
+
+        choosers.get(4).performClick();
+        android.widget.PopupMenu popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
+        assertFalse("Pult ist schon gewählt", popup.getMenu().getItem(1).isEnabled());
+        assertTrue(popup.getMenu().getItem(11).isEnabled());
+        assertEquals("Bass", popup.getMenu().getItem(11).getTitle().toString());
+        choose(popup, 11);
+        assertEquals("Bass", choosers.get(4).getText().toString());
+        assertEquals("1-2-3-4-11-0-0-0-0-0-0-0-0-0-0-0", activity
+                .getSharedPreferences("settings", Context.MODE_PRIVATE)
+                .getString("monitor bus 11", null));
+
+        choosers.get(0).performClick();
+        choose(org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu(), 0);
+        assertEquals("–  ▾", choosers.get(0).getText().toString());
+
+        MainActivity restarted = start();
+        press(button(restarted, "Monitor\nKeyb"));
+        assertEquals("Bass", choosers(restarted).get(4).getText().toString());
+        assertEquals("–  ▾", choosers(restarted).get(0).getText().toString());
+    }
+
+    private static void choose(android.widget.PopupMenu popup, int position) {
+        popup.getMenu().performIdentifierAction(position, 0);
+        run(300);
+    }
+
+    @Test public void monitorFaderAndMuteWork() {
+        MainActivity activity = startSimulation();
+        press(button(activity, "Monitor\nPult"));
+        run(300);
+        layout(activity, 412, 915);
+        View root = activity.getWindow().getDecorView();
+        List<FaderView> faders = find(root, FaderView.class, View::isShown);
+        assertEquals(17, faders.size());
+        assertTrue(faders.get(8).isEnabled());
+        assertFalse("leerer Platz", faders.get(9).isEnabled());
+        assertTrue("Summe", faders.get(0).isEnabled());
+        FaderView fader = faders.get(1);
+        touch(fader, MotionEvent.ACTION_DOWN, 100);
+        touch(fader, MotionEvent.ACTION_MOVE, 200);
+        touch(fader, MotionEvent.ACTION_MOVE, 300);
+        touch(fader, MotionEvent.ACTION_UP, 300);
+        run(1500);
+        assertEquals(8, find(root, TextView.class, view -> view.isShown()
+                && view.getText().toString().equals("0.0 dB")).size());
+
+        List<Button> on = find(root, Button.class,
+                view -> view.isShown() && view.getText().toString().equals("an"));
+        assertEquals(9, on.size());
+        press(on.get(0));
+        run(1500);
+        assertEquals("stumm", on.get(0).getText().toString());
+        assertEquals("an", on.get(1).getText().toString());
+    }
+
+    // Konfiguration
+
+    private static List<Button> dialogButtons(AlertDialog dialog, String tooltip) {
+        return find(dialog.getWindow().getDecorView(), Button.class,
+                view -> tooltip.contentEquals(String.valueOf(view.getTooltipText())));
+    }
+
+    private static void pick(Button chooser, int number) {
+        chooser.performClick();
+        android.widget.PopupMenu popup =
+                org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
+        popup.getMenu().performIdentifierAction(number, 0);
+        run(50);
+    }
+
+    @Test public void configurationIsAppliedAndSaved() {
+        MainActivity activity = startSimulation();
+        press(button(activity, "Monitor\nKey2"));
+        activity.editConfig();
+        AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+        List<Button> mics = dialogButtons(dialog, "Mikro wählen");
+        List<Button> buses = dialogButtons(dialog, "Bus wählen");
+        assertEquals(12, mics.size());
+        assertEquals("Rot", mics.get(8).getText().toString());
+        pick(mics.get(8), 25);
+        pick(buses.get(2), 14);
+        EditText name = find(dialog.getWindow().getDecorView(), EditText.class, view -> true).get(3);
+        assertEquals("Bus 14", name.getText().toString());
+        name.setText("Monitor Chor");
+        EditText ip = dialog.findViewById(R.id.ip);
+        ip.setText("300.1.1.1");
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        assertTrue("Die Seite muss offen bleiben", dialog.isShowing());
+        ip.setText("");
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        run(300);
+        assertFalse(dialog.isShowing());
+
+        assertTrue(activity.isSimulation());
+        assertEquals(16, choosers(activity).size());
+        assertEquals("–  ▾", choosers(activity).get(0).getText().toString());
+        press(button(activity, "Mikros"));
+        run(1200);
+        assertEquals(1, find(activity.getWindow().getDecorView(), Button.class,
+                view -> view.isShown() && view.getText().toString().equals("Gast")).size());
+
+        MainActivity restarted = start();
+        button(restarted, "Monitor\nChor");
+        restarted.editConfig();
+        dialog = ShadowAlertDialog.getLatestAlertDialog();
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        run(300);
+        button(restarted, "Monitor\nKey2");
+        button(restarted, "Rot");
+    }
+
+    @Test public void invalidConfigurationFallsBackToTheDefaults() {
+        var settings = RuntimeEnvironment.getApplication()
+                .getSharedPreferences("settings", Context.MODE_PRIVATE);
+        assertEquals(Show.DEFAULT, LayoutStore.load(settings));
+        settings.edit().putString("mics dca 1", "4-0-0-0-0-0")
+                .putInt("monitor tab 1 bus", 12).commit();
+        assertEquals(Show.DEFAULT, LayoutStore.load(settings));
     }
 
     // Updates

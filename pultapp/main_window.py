@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import (
     QDialog,
@@ -19,10 +19,13 @@ from PySide6.QtWidgets import (
 
 from pultapp import RELEASE_DATE, __version__
 from pultapp.clock import AnalogClock
-from pultapp.controls import ADDRESSES, CuePanel, MicPanel, PulpitMicButton
+from pultapp.config import ConfigDialog
+from pultapp.controls import CuePanel, MicPanel, PulpitMicButton, addresses
 from pultapp.desk import Desk
 from pultapp.mixer import Mixer, OscMixer, SimulatedMixer
+from pultapp.monitors import MonitorPanel
 from pultapp.settings import AppSettings, is_valid_ip
+from pultapp.show import Layout
 from pultapp.update import Updater
 from pultapp.update_ui import UpdateControl
 
@@ -41,25 +44,26 @@ class MainWindow(QMainWindow):
         self.resize(settings.window_size)
         self.move(settings.window_position)
 
-        self.desk = Desk(mixer, ADDRESSES)
+        layout = settings.layout
+        self.desk = Desk(mixer, addresses(layout))
         self.desk.send_failed.connect(self._show_send_error)
         self.desk.send_succeeded.connect(self.statusBar().clearMessage)
 
-        self.mic_button = PulpitMicButton(self.desk)
-        self.mic_panel = MicPanel(self.desk)
+        self.mic_button = PulpitMicButton(self.desk, layout)
         self.cue_panel = CuePanel(self.desk)
 
         self.tabs = QTabWidget()
         self.tabs.setStyleSheet("QTabBar { font-size: 20px; }")
         self.tabs.addTab(AnalogClock(), "Uhr")
-        self.tabs.addTab(self.mic_panel, "Mikros")
         self.tabs.addTab(self.cue_panel, "Cue")
+        self._add_configured_tabs(layout)
+        self.tabs.currentChanged.connect(self._watch_visible_monitor)
 
         # Der Mikro-Knopf liegt unter den Tabs und ist deshalb immer sichtbar.
         content = QWidget()
-        layout = QVBoxLayout(content)
-        layout.addWidget(self.tabs)
-        layout.addWidget(self.mic_button)
+        box = QVBoxLayout(content)
+        box.addWidget(self.tabs)
+        box.addWidget(self.mic_button)
         self.setCentralWidget(content)
 
         self.updates = UpdateControl(self, lambda: self.desk.simulated, Updater())
@@ -69,12 +73,38 @@ class MainWindow(QMainWindow):
         self._create_menu()
         self._show_mode()
 
+    def _add_configured_tabs(self, layout: Layout) -> None:
+        self.mic_panel = MicPanel(self.desk, layout)
+        self.tabs.insertTab(1, self.mic_panel, "Mikros")
+        self.monitor_panels = [MonitorPanel(self.desk, self._settings, m) for m in layout.monitors]
+        for panel in self.monitor_panels:
+            self.tabs.addTab(panel, panel.monitor.name.replace("&", "&&"))
+            panel.selection_changed.connect(self._watch_visible_monitor)
+
+    def apply_layout(self) -> None:
+        """Baut die Tabs nach der gespeicherten Konfiguration neu auf. Sendet keinen Befehl."""
+        layout = self._settings.layout
+        index = self.tabs.currentIndex()
+        self.desk.set_addresses(addresses(layout))
+        self.mic_button.pulpit_group = layout.pulpit_group
+        with QSignalBlocker(self.tabs):
+            for panel in (self.mic_panel, *self.monitor_panels):
+                self.tabs.removeTab(self.tabs.indexOf(panel))
+                panel.deleteLater()
+            self._add_configured_tabs(layout)
+            self.tabs.setCurrentIndex(index)
+        self._watch_visible_monitor()
+
+    def _watch_visible_monitor(self) -> None:
+        panel = self.tabs.currentWidget()
+        self.desk.watch(panel.addresses() if isinstance(panel, MonitorPanel) else ())
+
     def _create_menu(self) -> None:
         file_menu = self.menuBar().addMenu("&Datei")
         file_menu.addAction("&Beenden", self.close)
 
         settings_menu = self.menuBar().addMenu("&Einstellungen")
-        settings_menu.addAction("&Mischpult...", "Ctrl+M", self._edit_mixer)
+        settings_menu.addAction("&Konfiguration...", "Ctrl+K", self._edit_config)
         self.mode_action = settings_menu.addAction("", self._switch_mode)
 
         help_menu = self.menuBar().addMenu("&Hilfe")
@@ -127,8 +157,18 @@ class MainWindow(QMainWindow):
     def _show_send_error(self, reason: str) -> None:
         self.statusBar().showMessage(f"Befehl nicht gesendet: {reason}")
 
-    def _edit_mixer(self) -> None:
-        self._ask_for_ip("IP-Adresse des Mischpults:")
+    def _edit_config(self) -> None:
+        dialog = ConfigDialog(self._settings, self)
+        if dialog.exec():
+            self.apply_config(dialog)
+        dialog.deleteLater()
+
+    def apply_config(self, dialog: ConfigDialog) -> None:
+        if dialog.ip != self._settings.mixer_ip:
+            self.change_mixer_ip(dialog.ip)
+        if dialog.layout_choice != self._settings.layout:
+            self._settings.layout = dialog.layout_choice
+            self.apply_layout()
 
     def ask_for_missing_ip(self) -> None:
         """Fragt beim ersten Öffnen nach dem Pult. Bis dahin sendet die App nichts."""
@@ -136,7 +176,7 @@ class MainWindow(QMainWindow):
             self._ask_for_ip(
                 "Welche IP-Adresse hat das Mischpult?\n"
                 "Sie wird nur auf diesem Gerät gespeichert. Ab dann ist die App mit dem Pult "
-                "verbunden.\nSpäter ändern: Einstellungen > Mischpult"
+                "verbunden.\nSpäter ändern: Einstellungen > Konfiguration"
             )
 
     def _ask_for_ip(self, label: str) -> None:

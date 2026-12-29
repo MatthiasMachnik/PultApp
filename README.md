@@ -21,6 +21,16 @@ keinen Wert und ändern am Pult nichts. Beim Beenden hören sie auf.
 | `/-show/prepos/current` | Markierte Zeile in der Liste am Pult |
 | `/-prefs/show_control` | Ob dort Cues, Scenes oder Snippets stehen |
 
+Ist ein Monitor-Tab offen, kommen für diesen einen Monitor weitere Abfragen dazu, bei 16
+gewählten Kanälen bis zu 35 pro Sekunde. Dazu wird beim Öffnen einmal je Kanal `type` gelesen.
+
+| Abfrage | Inhalt |
+| --- | --- |
+| `/bus/11/mix/on`, `/bus/11/mix/fader` | Mute und Summe des Monitors |
+| `/dca/7/on` | nur bei „Monitor Pult“: Mute seiner DCA-Gruppe |
+| `/ch/01/mix/11/level`, `/ch/01/mix/11/on` | Pegel und Schalter je gewähltem Kanal |
+| `/ch/01/mix/11/type` | Abgriff je gewähltem Kanal |
+
 ## Mikros
 
 | Anzeige | Bedeutung |
@@ -44,6 +54,24 @@ die Gruppe an. Das geschieht erst, wenn das Pult die Mutes bestätigt hat.
 Der grüne Rahmen zeigt den Cue, der am Pult **markiert** ist. Nur das kann man beim
 X32 abfragen, nicht den zuletzt geladenen Cue. Wählt jemand am Pult eine andere
 Zeile aus, ohne sie aufzurufen, wandert der Rahmen trotzdem.
+
+## Monitore
+
+Je ein Tab für die Busse 11, 12 und 13. Welche Kanäle auf den 16 Plätzen liegen, ist nur eine
+Einstellung der Ansicht. Sie wird auf dem Gerät gespeichert und ändert nichts am Pult. Die
+Vorgaben stehen in `pultapp/show.py`.
+
+Der Fader stellt den Pegel des Kanals in diesem Bus, der Knopf darunter schaltet ihn dort an
+oder aus. Kanäle, die am Pult als Subgruppe (`GRP`) zugeordnet sind, haben keinen eigenen Pegel.
+Ihr Fader ist gesperrt und zeigt „fest“.
+
+## Konfiguration
+
+Unter **Einstellungen > Konfiguration** stehen die IP-Adresse, bis zu sechs Mikros je Gruppe und
+Bus und Name jedes Monitor-Tabs. Alles wird nur auf dem Gerät gespeichert. Die Vorgaben stehen in
+`pultapp/show.py`. Andere Mikros ändern die Liste der Abfragen entsprechend.
+
+„Pult-Mikro“ bleibt Kanal 1 und schaltet Kanal 2 und 3 auch dann stumm, wenn sie ausgeblendet sind.
 
 ## Einrichten
 
@@ -100,7 +128,7 @@ nie in den Code. Geht er verloren, muss man die App auf jedem Gerät neu install
 
 ```powershell
 .venv\Scripts\pyinstaller PultApp.spec
-iscc /DAppVersion=2.9.0 installer\PultApp.iss
+iscc /DAppVersion=2.10.0 installer\PultApp.iss
 ```
 
 Das Setup braucht [Inno Setup 6](https://jrsoftware.org/isinfo.php). Die Android-App baut
@@ -111,8 +139,10 @@ man im Ordner `android` mit `gradlew assembleRelease`.
 | Datei | Inhalt |
 | --- | --- |
 | `pultapp/mixer.py` | Einzige Stelle, die an das Pult sendet |
-| `pultapp/show.py` | Kanäle, Gruppen und Cues am Pult |
+| `pultapp/show.py` | Kanäle, Gruppen, Monitore und Cues am Pult |
 | `pultapp/controls.py` | Knöpfe und Fader |
+| `pultapp/monitors.py` | Tabs der Bühnenmonitore |
+| `pultapp/config.py`, `pultapp/choosers.py` | Seite „Konfiguration“ und Auswahllisten |
 | `pultapp/desk.py` | Fragt den Zustand am Pult ab und hält ihn für die Anzeige bereit |
 | `pultapp/help/` | Hilfetexte für Windows und Android |
 | `pultapp/clock.py` | Analoge Uhr mit kleiner Uhrzeit in der Ecke |

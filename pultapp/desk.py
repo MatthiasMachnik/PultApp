@@ -46,6 +46,7 @@ class Desk(QObject):
         super().__init__()
         self._mixer = mixer
         self._addresses = tuple(dict.fromkeys(addresses))
+        self._watched: tuple[str, ...] = ()
         self._values: dict[str, float] = {}
         self._confirmed: set[str] = set()
         self._last_reply: dict[str, float] = {}
@@ -66,6 +67,25 @@ class Desk(QObject):
         self._pending = None
         self._query_timer.stop()
         self._read_timer.stop()
+
+    def set_addresses(self, addresses: Iterable[str]) -> None:
+        """Legt neu fest, was immer abgefragt wird."""
+        self._pending = None
+        self._addresses = tuple(dict.fromkeys(addresses))
+        if self._query_timer.isActive():
+            self._request(self._addresses)
+
+    def watch(self, addresses: Iterable[str]) -> None:
+        """Fragt zusätzlich diese Werte ab, bis eine andere Auswahl kommt.
+
+        So belasten nur die Regler das Pult, die gerade zu sehen sind.
+        """
+        self._watched = tuple(dict.fromkeys(addresses))
+        for address in self._watched:
+            if address.endswith("/type"):
+                self._values.pop(address, None)
+        if self._query_timer.isActive():
+            self._request(self._watched)
 
     def set_address(self, ip: str, port: int) -> None:
         """Wechselt das Pult und vergisst alles über das bisherige."""
@@ -112,12 +132,24 @@ class Desk(QObject):
 
     @property
     def all_reachable(self) -> bool:
-        return all(self.is_reachable(address) for address in self._addresses)
+        return self.are_reachable(self._addresses)
+
+    def are_reachable(self, addresses: Iterable[str]) -> bool:
+        return all(
+            address in self._values if address.endswith("/type") else self.is_reachable(address)
+            for address in addresses
+        )
 
     # Abfragen
 
     def request_all(self) -> None:
-        for address in self._addresses:
+        self._request((*self._addresses, *self._watched))
+
+    def _request(self, addresses: Iterable[str]) -> None:
+        for address in addresses:
+            # Der Abgriff ändert sich im Betrieb nicht. Eine Antwort je Öffnen genügt.
+            if address.endswith("/type") and address in self._values:
+                continue
             # Ist das Netzwerk weg, bleibt die Antwort aus und die Anzeige zeigt das.
             with suppress(OSError):
                 self._mixer.request(address)
@@ -125,7 +157,8 @@ class Desk(QObject):
     def read_replies(self) -> None:
         now = monotonic()
         for address, value in self._mixer.read_replies().items():
-            if address not in self._addresses or not self._is_valid(address, value):
+            known = address in self._addresses or address in self._watched
+            if not known or not self._is_valid(address, value):
                 continue
             self._last_reply[address] = now
             # Kurz nach einem Befehl zeigen Antworten noch den alten Zustand.
@@ -139,7 +172,7 @@ class Desk(QObject):
     def _is_valid(address: str, value: float) -> bool:
         if address.endswith("/on"):
             return value in (0, 1)
-        if address.endswith("/fader"):
+        if address.endswith(("/fader", "/level")):
             return 0 <= value <= 1
         return True
 

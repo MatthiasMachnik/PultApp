@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -36,7 +37,7 @@ public class MixerTest {
     @Before public void start() throws Exception {
         x32 = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"));
         x32.setSoTimeout(500);
-        for (String address : Show.addresses()) {
+        for (String address : Show.DEFAULT.addresses()) {
             values.put(address, address.endsWith("/fader") ? (Object) 0.5f : (Object) 1);
         }
         values.put(Show.POSITION, 3);
@@ -57,7 +58,7 @@ public class MixerTest {
 
     private void answerQueries() throws Exception {
         desk.requestAll();
-        for (int i = 0; i < Show.addresses().size(); i++) {
+        for (int i = 0; i < Show.DEFAULT.addresses().size(); i++) {
             byte[] query = receive();
             String address = new String(query, StandardCharsets.UTF_8).trim();
             assertFalse("Abfrage darf keinen Wert enthalten", address.contains(","));
@@ -187,11 +188,94 @@ public class MixerTest {
         assertEquals(find(python, "Group\\(\"([^\"]+)\", (\\d+)"),
                 java.util.stream.Stream.of(Show.PREACHER, Show.VOCALS, Show.STREAM)
                         .collect(Collectors.toMap(Show.Group::name, Show.Group::dca)));
-        Map<Integer, String> cues = new HashMap<>();
-        Pattern.compile("(\\d+): \"([^\"]+)\"").matcher(python).results()
-                .forEach(match -> cues.put(Integer.valueOf(match.group(1)), match.group(2)));
+        Map<Integer, String> cues = names(python, "CUES");
         assertEquals(9, cues.size());
         assertEquals(cues, Show.CUES);
+
+        Map<Integer, String> channels = names(python, "CHANNEL_NAMES");
+        assertEquals(23, channels.size());
+        for (int number = 1; number <= Show.CHANNEL_COUNT; number++) {
+            assertEquals(channels.getOrDefault(number, "Kanal " + number),
+                    Show.channelName(number));
+        }
+        assertEquals(find(python, "Monitor\\(\"([^\"]+)\", (\\d+)\\)"),
+                Show.MONITORS.stream()
+                        .collect(Collectors.toMap(Show.Monitor::name, Show.Monitor::bus)));
+        Map<Integer, List<Integer>> selections = new HashMap<>();
+        Pattern.compile("(\\d+): \\(([\\d, ]+)\\)").matcher(python).results()
+                .forEach(match -> selections.put(Integer.valueOf(match.group(1)),
+                        java.util.Arrays.stream(match.group(2).split(", "))
+                                .map(Integer::valueOf).toList()));
+        assertEquals(selections, Show.MONITOR_CHANNELS);
+        String dcas = python.split("BUS_DCAS = \\{")[1].split("}")[0];
+        assertEquals(find(dcas, "(\\d+): (\\d+)"), Show.BUS_DCAS.entrySet().stream()
+                .collect(Collectors.toMap(e -> e.getKey().toString(), Map.Entry::getValue)));
+    }
+
+    private static Map<Integer, String> names(String python, String table) {
+        String text = python.split("\n" + table + " = \\{")[1].split("\n}")[0];
+        Map<Integer, String> result = new HashMap<>();
+        Pattern.compile("(\\d+): \"([^\"]+)\"").matcher(text).results()
+                .forEach(match -> result.put(Integer.valueOf(match.group(1)), match.group(2)));
+        return result;
+    }
+
+    @Test public void onlyTheVisibleMonitorIsQueried() throws Exception {
+        Show.Monitor monitor = Show.MONITORS.get(1);
+        int[] channels = new int[Show.MONITOR_SLOTS];
+        channels[2] = 5;
+        List<String> wanted = List.of("/bus/12/mix/on", "/bus/12/mix/fader", "/dca/7/on",
+                "/ch/05/mix/12/level", "/ch/05/mix/12/on", "/ch/05/mix/11/type");
+        assertEquals(wanted, monitor.addresses(channels));
+        desk.watch(monitor.addresses(channels));
+        for (String address : wanted) {
+            assertArrayEquals(Osc.query(address), receive());
+            byte[] reply = address.endsWith("/type") ? Osc.command(address, 4)
+                    : Osc.command(address, address.endsWith("/on") ? 1f : 0.5f);
+            x32.send(new DatagramPacket(reply, reply.length, last.getSocketAddress()));
+        }
+        Thread.sleep(50);
+        desk.readReplies();
+        assertEquals(0.5f, desk.value("/ch/05/mix/12/level"), 0);
+
+        // Der Abgriff ist bekannt und wird nicht noch einmal abgefragt.
+        desk.requestAll();
+        for (int i = 0; i < Show.DEFAULT.addresses().size(); i++) receive();
+        for (String address : wanted.subList(0, 5)) {
+            assertArrayEquals(Osc.query(address), receive());
+        }
+        assertThrows(SocketTimeoutException.class, this::receive);
+
+        desk.setFader("/ch/05/mix/12/level", 0.25f);
+        assertArrayEquals(Osc.command("/ch/05/mix/12/level", 0.25f), receive());
+        desk.watch(List.of());
+        desk.requestAll();
+        for (int i = 0; i < Show.DEFAULT.addresses().size(); i++) receive();
+        assertThrows(SocketTimeoutException.class, this::receive);
+    }
+
+    @Test public void hiddenMicsAreStillMutedBeforeTheGroupOpens() throws Exception {
+        Show.Layout layout = new Show.Layout(
+                Show.group(Show.PREACHER, new int[] {1, 25}), Show.VOCALS, Show.MONITORS);
+        assertTrue(layout.addresses().containsAll(
+                List.of("/ch/02/mix/on", "/ch/03/mix/on", "/ch/25/mix/on")));
+        desk.setAddresses(layout.addresses());
+        desk.unmuteGroupFor(layout.pulpitGroup(), Show.PULPIT);
+        for (int number : new int[] {2, 3, 25}) {
+            assertArrayEquals(Osc.command(new Show.Channel("", number).address(), "OFF"),
+                    receive());
+        }
+    }
+
+    @Test public void savedSelectionIsChecked() {
+        Show.Monitor monitor = Show.MONITORS.get(0);
+        int[] usual = {1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        for (String bad : new String[] {"", "x", "1-2", "1-1-0-0-0-0-0-0-0-0-0-0-0-0-0-0",
+            "33-0-0-0-0-0-0-0-0-0-0-0-0-0-0-0"}) {
+            assertArrayEquals(usual, monitor.parse(bad));
+        }
+        assertArrayEquals(new int[] {0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32},
+                monitor.parse("0-7-0-0-0-0-0-0-0-0-0-0-0-0-0-32"));
     }
 
     private static Map<String, Integer> find(String text, String pattern) {

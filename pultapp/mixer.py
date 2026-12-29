@@ -150,7 +150,7 @@ class SimulatedMixer:
         self.values[SHOW_POSITION] = cue
 
     def request(self, address: str) -> None:
-        default = 0.75 if address.endswith("/fader") else 1
+        default = 0.75 if address.endswith(("/fader", "/level")) else 1
         self._replies[address] = self.values.get(address, default)
 
     def read_replies(self) -> dict[str, float]:

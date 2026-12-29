@@ -8,6 +8,22 @@ from ipaddress import AddressValueError, IPv4Address
 
 from PySide6.QtCore import QPoint, QSettings, QSize
 
+from pultapp.show import (
+    BUS_COUNT,
+    CHANNEL_COUNT,
+    MIC_SLOTS,
+    MONITOR_CHANNELS,
+    MONITOR_SLOTS,
+    MONITORS,
+    PREACHER,
+    VOCALS,
+    Channel,
+    Group,
+    Layout,
+    Monitor,
+    channel_name,
+)
+
 DEFAULT_PORT = 10023
 
 
@@ -16,6 +32,18 @@ def is_valid_ip(text: str) -> bool:
         return not IPv4Address(text).is_unspecified
     except AddressValueError:
         return False
+
+
+def parse_slots(text: str, slots: int) -> list[int] | None:
+    """Liest Kanäle wie "1-2-0". 0 ist ein leerer Platz. None heißt ungültig."""
+    try:
+        channels = [int(part) for part in text.split("-")]
+    except ValueError:
+        return None
+    chosen = [channel for channel in channels if channel]
+    if len(channels) != slots or len(set(chosen)) != len(chosen):
+        return None
+    return channels if all(0 <= channel <= CHANNEL_COUNT for channel in channels) else None
 
 
 class AppSettings:
@@ -52,6 +80,54 @@ class AppSettings:
     @property
     def dark_theme(self) -> bool:
         return self._store.value("theme selection", "Dark") == "Dark"
+
+    def monitor_channels(self, monitor: Monitor) -> list[int]:
+        """Kanäle auf den 16 Plätzen eines Monitors. 0 ist ein leerer Platz."""
+        text = str(self._store.value(f"monitor bus {monitor.bus}", ""))
+        default = MONITOR_CHANNELS.get(monitor.bus, ())
+        return parse_slots(text, MONITOR_SLOTS) or [*default, *[0] * (MONITOR_SLOTS - len(default))]
+
+    def set_monitor_channels(self, monitor: Monitor, channels: list[int]) -> None:
+        self._store.setValue(f"monitor bus {monitor.bus}", "-".join(map(str, channels)))
+
+    @property
+    def layout(self) -> Layout:
+        """Belegung der Tabs. Fehlt etwas oder ist es ungültig, gilt die Vorgabe."""
+        groups = [self._group(PREACHER), self._group(VOCALS)]
+        numbers = [channel.number for group in groups for channel in group.channels]
+        if len(set(numbers)) != len(numbers):
+            groups = [PREACHER, VOCALS]
+        return Layout(groups[0], groups[1], self._monitors())
+
+    @layout.setter
+    def layout(self, layout: Layout) -> None:
+        for group in (layout.preacher, layout.vocals):
+            numbers = [channel.number for channel in group.channels]
+            numbers += [0] * (MIC_SLOTS - len(numbers))
+            self._store.setValue(f"mics dca {group.dca}", "-".join(map(str, numbers)))
+        for index, monitor in enumerate(layout.monitors, 1):
+            self._store.setValue(f"monitor tab {index} bus", monitor.bus)
+            self._store.setValue(f"monitor tab {index} name", monitor.name)
+
+    def _group(self, default: Group) -> Group:
+        numbers = parse_slots(str(self._store.value(f"mics dca {default.dca}", "")), MIC_SLOTS)
+        if numbers is None:
+            return default
+        channels = tuple(Channel(channel_name(number), number) for number in numbers if number)
+        return Group(default.name, default.dca, channels)
+
+    def _monitors(self) -> tuple[Monitor, ...]:
+        result = []
+        for index, default in enumerate(MONITORS, 1):
+            try:
+                bus = int(str(self._store.value(f"monitor tab {index} bus", default.bus)))
+            except ValueError:
+                return MONITORS
+            name = str(self._store.value(f"monitor tab {index} name", default.name)).strip()
+            result.append(Monitor(name or f"Bus {bus}", bus))
+        buses = {monitor.bus for monitor in result}
+        valid = len(buses) == len(MONITORS) and all(1 <= bus <= BUS_COUNT for bus in buses)
+        return tuple(result) if valid else MONITORS
 
     @property
     def window_size(self) -> QSize:

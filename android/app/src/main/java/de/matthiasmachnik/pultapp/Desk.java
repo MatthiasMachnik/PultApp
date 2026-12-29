@@ -27,11 +27,12 @@ final class Desk {
     private record PendingUnmute(String group, String keep, List<String> others, long deadline) {}
 
     private final LongSupplier clock;
-    private final List<String> addresses = Show.addresses();
+    private List<String> addresses = Show.DEFAULT.addresses();
     private final Map<String, Float> values = new HashMap<>();
     private final Set<String> confirmed = new HashSet<>();
     private final Map<String, Long> lastReply = new HashMap<>();
     private final Map<String, Long> ignoreUntil = new HashMap<>();
+    private List<String> watched = List.of();
     private Mixer mixer;
     private String error = "";
     private PendingUnmute pending;
@@ -79,7 +80,8 @@ final class Desk {
     }
 
     boolean allReachable() {
-        return addresses.stream().allMatch(this::isReachable);
+        return addresses.stream().allMatch(this::isReachable) && watched.stream().allMatch(
+                a -> a.endsWith("/type") ? values.containsKey(a) : isReachable(a));
     }
 
     /** Grund, warum der letzte Befehl nicht gesendet wurde, sonst leer. */
@@ -87,8 +89,33 @@ final class Desk {
         return error;
     }
 
+    /**
+     * Fragt zusätzlich diese Werte ab, bis eine andere Auswahl kommt. So belasten nur die Regler
+     * das Pult, die gerade zu sehen sind.
+     */
+    void watch(List<String> visible) {
+        watched = visible;
+        for (String address : visible) {
+            if (address.endsWith("/type")) values.remove(address);
+        }
+        request(visible);
+    }
+
+    /** Legt neu fest, was immer abgefragt wird. */
+    void setAddresses(List<String> always) {
+        pending = null;
+        addresses = always;
+    }
+
     void requestAll() {
-        for (String address : addresses) {
+        request(addresses);
+        request(watched);
+    }
+
+    private void request(List<String> wanted) {
+        for (String address : wanted) {
+            // Der Abgriff ändert sich im Betrieb nicht. Eine Antwort je Öffnen genügt.
+            if (address.endsWith("/type") && values.containsKey(address)) continue;
             try {
                 mixer.request(address);
             } catch (IOException ignored) {
@@ -100,7 +127,8 @@ final class Desk {
     void readReplies() {
         long now = clock.getAsLong();
         mixer.readReplies().forEach((address, value) -> {
-            if (!addresses.contains(address) || !isValid(address, value)) return;
+            boolean known = addresses.contains(address) || watched.contains(address);
+            if (!known || !isValid(address, value)) return;
             lastReply.put(address, now);
             // Kurz nach einem Befehl zeigen Antworten noch den alten Zustand.
             if (now >= ignoreUntil.getOrDefault(address, Long.MIN_VALUE)) {
@@ -113,7 +141,7 @@ final class Desk {
 
     private static boolean isValid(String address, float value) {
         if (address.endsWith("/on")) return value == 0 || value == 1;
-        if (address.endsWith("/fader")) return value >= 0 && value <= 1;
+        if (address.endsWith("/fader") || address.endsWith("/level")) return value >= 0 && value <= 1;
         return true;
     }
 

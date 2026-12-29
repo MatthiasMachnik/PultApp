@@ -27,7 +27,8 @@ final class SimulatedMixer implements Mixer {
 
     @Override public void request(String address) {
         Float value = values.get(address);
-        replies.put(address, value != null ? value : address.endsWith("/fader") ? 0.75f : 1f);
+        replies.put(address, value != null ? value
+                : address.endsWith("/fader") || address.endsWith("/level") ? 0.75f : 1f);
     }
 
     @Override public Map<String, Float> readReplies() {

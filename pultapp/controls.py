@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from pultapp.desk import Desk
 from pultapp.mixer import SHOW_CONTROL, SHOW_CONTROL_CUES, SHOW_POSITION
-from pultapp.show import CUES, PREACHER, PULPIT, STREAM, VOCALS, Group
+from pultapp.show import CUES, PULPIT, STREAM, Group, Layout
 
 GREEN = "green"
 RED = "red"
@@ -101,8 +101,9 @@ class PulpitMicButton(MuteButton):
 
     font_size = 25
 
-    def __init__(self, desk: Desk) -> None:
-        super().__init__(desk, "Pult-Mikro", PULPIT.switch, PREACHER.switch)
+    def __init__(self, desk: Desk, layout: Layout) -> None:
+        self.pulpit_group = layout.pulpit_group
+        super().__init__(desk, "Pult-Mikro", PULPIT.switch, self.pulpit_group.switch)
 
     def text_for(self, color: str) -> str:
         endings = {GREEN: " AN", RED: " STUMM", ORANGE: " an, Gruppe stumm", GRAY: ""}
@@ -110,7 +111,7 @@ class PulpitMicButton(MuteButton):
 
     def _toggle(self) -> None:
         if self._shown_on is not None and self._group_muted:
-            self._desk.unmute_group_for(PREACHER, PULPIT)
+            self._desk.unmute_group_for(self.pulpit_group, PULPIT)
         else:
             super()._toggle()
 
@@ -267,17 +268,18 @@ class FaderSlider(QSlider):
         painter.drawRect(QRectF(cap.left() + 1, y - 1.5, width - 2, 3))
 
 
-class GroupFader(QWidget):
-    """DCA-Fader einer Gruppe.
+class DeskFader(QWidget):
+    """Fader für einen Pegel am Pult, zum Beispiel für eine Gruppe.
 
     Er ist gesperrt, solange die Stellung am Pult nicht bekannt ist. Sonst
     könnte die erste Bewegung die Lautstärke springen lassen.
     """
 
-    def __init__(self, desk: Desk, fader: str) -> None:
+    def __init__(self, desk: Desk, fader: str | None) -> None:
         super().__init__()
         self._desk = desk
         self._fader = fader
+        self._fixed = False
         self.slider = FaderSlider()
         self.slider.setSingleStep(5)
         self.slider.setPageStep(25)  # etwa 1 dB im oberen Bereich
@@ -307,7 +309,33 @@ class GroupFader(QWidget):
         self._send_timer.stop()
         self._unsent = False
 
+    def set_address(self, fader: str | None) -> None:
+        """Steuert ab jetzt einen anderen Pegel, oder keinen."""
+        if fader == self._fader:
+            return
+        # Die alte Stellung darf nicht beim neuen Kanal ankommen.
+        self._discard_unsent()
+        self._fader = fader
+        self.slider.setEnabled(False)
+        with QSignalBlocker(self.slider):
+            self.slider.setValue(0)
+        self.refresh()
+
+    def set_fixed(self, fixed: bool) -> None:
+        """Sperrt den Fader, wenn es am Pult hier keinen Pegel gibt."""
+        if fixed != self._fixed:
+            self._fixed = fixed
+            self.refresh()
+
     def refresh(self) -> None:
+        if self._fixed:
+            self.slider.setEnabled(False)
+            self.label.setText("fest")
+            return
+        if self._fader is None:
+            self.slider.setEnabled(False)
+            self.label.clear()
+            return
         self.slider.setEnabled(self._desk.is_reachable(self._fader))
         level = self._desk.value(self._fader)
         if level is None:
@@ -325,7 +353,7 @@ class GroupFader(QWidget):
             self._send_if_needed()
 
     def _send_if_needed(self) -> None:
-        if self._unsent:
+        if self._unsent and self._fader is not None:
             self._unsent = False
             self._send_timer.start()
             self._desk.set_fader(self._fader, self.slider.value() / FADER_STEPS)
@@ -340,7 +368,7 @@ class GroupColumn(QWidget):
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setStyleSheet("font-size: 20px; font-weight: bold;")
 
-        self.fader = GroupFader(desk, group.fader)
+        self.fader = DeskFader(desk, group.fader)
         self.group_button = MuteButton(desk, "Gruppe", group.switch)
         self.channel_buttons = {
             channel.number: MuteButton(desk, channel.name, channel.switch, group.switch)
@@ -367,11 +395,12 @@ class GroupColumn(QWidget):
 class MicPanel(QWidget):
     """Tab "Mikros"."""
 
-    def __init__(self, desk: Desk) -> None:
+    def __init__(self, desk: Desk, layout: Layout) -> None:
         super().__init__()
         self._desk = desk
-        self.preacher = GroupColumn(desk, PREACHER)
-        self.vocals = GroupColumn(desk, VOCALS)
+        self._groups = (layout.preacher, layout.vocals)
+        self.preacher = GroupColumn(desk, layout.preacher)
+        self.vocals = GroupColumn(desk, layout.vocals)
         self.stream_button = MuteButton(desk, STREAM.name, STREAM.switch)
         self.status = QLabel()
         self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -381,10 +410,10 @@ class MicPanel(QWidget):
         columns.addWidget(self.preacher, 1)
         columns.addWidget(self.vocals, 1)
 
-        layout = QVBoxLayout(self)
-        layout.addLayout(columns, 1)
-        layout.addWidget(self.stream_button)
-        layout.addWidget(self.status)
+        box = QVBoxLayout(self)
+        box.addLayout(columns, 1)
+        box.addWidget(self.stream_button)
+        box.addWidget(self.status)
 
         desk.updated.connect(self.refresh)
         self.refresh()
@@ -392,7 +421,7 @@ class MicPanel(QWidget):
     def refresh(self) -> None:
         if not self._desk.all_reachable:
             self.status.setText(NOT_CONFIRMED)
-        elif any(self._desk.is_on(group.switch) is False for group in (PREACHER, VOCALS)):
+        elif any(self._desk.is_on(group.switch) is False for group in self._groups):
             self.status.setText("Orange: Kanal ist an, aber die Gruppe ist stumm")
         else:
             self.status.clear()
@@ -448,13 +477,19 @@ class CuePanel(QWidget):
             self.status.clear()
 
 
-ADDRESSES = (
-    *(
-        address
-        for group in (PREACHER, VOCALS)
-        for address in (group.switch, group.fader, *(channel.switch for channel in group.channels))
-    ),
-    STREAM.switch,
-    SHOW_POSITION,
-    SHOW_CONTROL,
-)
+def addresses(layout: Layout) -> tuple[str, ...]:
+    """Alles, was die App immer abfragt. Dazu kommt der gerade sichtbare Monitor."""
+    return (
+        *(
+            address
+            for group in (layout.preacher, layout.vocals, layout.pulpit_group)
+            for address in (
+                group.switch,
+                group.fader,
+                *(channel.switch for channel in group.channels),
+            )
+        ),
+        STREAM.switch,
+        SHOW_POSITION,
+        SHOW_CONTROL,
+    )
