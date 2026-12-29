@@ -57,8 +57,8 @@ Zeile aus, ohne sie aufzurufen, wandert der Rahmen trotzdem.
 
 ## Monitore
 
-Je ein Tab für die Busse 11, 12 und 13. Welche Kanäle auf den 16 Plätzen liegen, ist nur eine
-Einstellung der Ansicht. Sie wird auf dem Gerät gespeichert und ändert nichts am Pult. Die
+Je ein Tab für die Busse 11, 12 und 13. Zu sehen sind nur die gewählten Kanäle und ein leerer Platz
+für den nächsten, insgesamt bis zu 16. Die Auswahl ist nur eine Einstellung der Ansicht. Sie wird auf dem Gerät gespeichert und ändert nichts am Pult. Die
 Vorgaben stehen in `pultapp/show.py`.
 
 Der Fader stellt den Pegel des Kanals in diesem Bus, der Knopf darunter schaltet ihn dort an
@@ -128,7 +128,7 @@ nie in den Code. Geht er verloren, muss man die App auf jedem Gerät neu install
 
 ```powershell
 .venv\Scripts\pyinstaller PultApp.spec
-iscc /DAppVersion=2.10.0 installer\PultApp.iss
+iscc /DAppVersion=2.11.0 installer\PultApp.iss
 ```
 
 Das Setup braucht [Inno Setup 6](https://jrsoftware.org/isinfo.php). Die Android-App baut

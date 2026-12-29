@@ -298,9 +298,9 @@ public class AppTest {
         press(button(activity, "Monitor\nKeyb"));
         run(300);
         List<Button> choosers = choosers(activity);
-        assertEquals(16, choosers.size());
+        assertEquals("vier Kanäle und ein leerer Platz", 5, choosers.size());
         assertEquals("Gesangleiter", choosers.get(3).getText().toString());
-        assertEquals("–  ▾", choosers.get(4).getText().toString());
+        assertEquals("+ Kanal", choosers.get(4).getText().toString());
 
         choosers.get(4).performClick();
         android.widget.PopupMenu popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
@@ -309,18 +309,28 @@ public class AppTest {
         assertEquals("Bass", popup.getMenu().getItem(11).getTitle().toString());
         choose(popup, 11);
         assertEquals("Bass", choosers.get(4).getText().toString());
+        assertEquals(6, choosers(activity).size());
         assertEquals("1-2-3-4-11-0-0-0-0-0-0-0-0-0-0-0", activity
                 .getSharedPreferences("settings", Context.MODE_PRIVATE)
                 .getString("monitor bus 11", null));
 
         choosers.get(0).performClick();
         choose(org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu(), 0);
-        assertEquals("–  ▾", choosers.get(0).getText().toString());
+        assertEquals(5, choosers(activity).size());
+        assertEquals("Prediger", choosers.get(0).getText().toString());
+        assertEquals("Bass", choosers.get(3).getText().toString());
 
         MainActivity restarted = start();
         press(button(restarted, "Monitor\nKeyb"));
-        assertEquals("Bass", choosers(restarted).get(4).getText().toString());
-        assertEquals("–  ▾", choosers(restarted).get(0).getText().toString());
+        assertEquals(5, choosers(restarted).size());
+        assertEquals("Bass", choosers(restarted).get(3).getText().toString());
+        // Bei 16 Kanälen gibt es keinen leeren Platz mehr.
+        for (int slot = 4; slot < 16; slot++) {
+            choosers(restarted).get(slot).performClick();
+            choose(org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu(), slot + 9);
+        }
+        assertEquals(16, choosers(restarted).size());
+        assertEquals("Kanal 23", choosers(restarted).get(14).getText().toString());
     }
 
     private static void choose(android.widget.PopupMenu popup, int position) {
@@ -335,7 +345,7 @@ public class AppTest {
         layout(activity, 412, 915);
         View root = activity.getWindow().getDecorView();
         List<FaderView> faders = find(root, FaderView.class, View::isShown);
-        assertEquals(17, faders.size());
+        assertEquals("Summe, acht Kanäle und ein leerer Platz", 10, faders.size());
         assertTrue(faders.get(8).isEnabled());
         assertFalse("leerer Platz", faders.get(9).isEnabled());
         assertTrue("Summe", faders.get(0).isEnabled());
@@ -396,8 +406,8 @@ public class AppTest {
         assertFalse(dialog.isShowing());
 
         assertTrue(activity.isSimulation());
-        assertEquals(16, choosers(activity).size());
-        assertEquals("–  ▾", choosers(activity).get(0).getText().toString());
+        assertEquals(1, choosers(activity).size());
+        assertEquals("+ Kanal", choosers(activity).get(0).getText().toString());
         press(button(activity, "Mikros"));
         run(1200);
         assertEquals(1, find(activity.getWindow().getDecorView(), Button.class,

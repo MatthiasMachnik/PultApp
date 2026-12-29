@@ -519,8 +519,9 @@ public final class MainActivity extends Activity implements Updater.Listener {
         selections.add(channels);
 
         LinearLayout strips = new LinearLayout(this);
+        List<Runnable> updates = new ArrayList<>();
         for (int slot = 0; slot < channels.length; slot++) {
-            strips.addView(createStrip(monitor, channels, slot, key),
+            strips.addView(createStrip(monitor, channels, slot, key, updates),
                     new LinearLayout.LayoutParams(dp(STRIP_WIDTH), -1));
         }
         HorizontalScrollView scroll = new HorizontalScrollView(this);
@@ -552,14 +553,14 @@ public final class MainActivity extends Activity implements Updater.Listener {
     }
 
     /** Ein Platz: Kanalauswahl, Fader und Schalter für den Weg in den Monitor. */
-    private View createStrip(Show.Monitor monitor, int[] channels, int slot, String key) {
+    private View createStrip(Show.Monitor monitor, int[] channels, int slot, String key,
+            List<Runnable> updates) {
         Supplier<Show.Send> send = () ->
                 channels[slot] == 0 ? null : new Show.Send(channels[slot], monitor.bus());
         LinearLayout strip = new LinearLayout(this);
         strip.setOrientation(LinearLayout.VERTICAL);
-        List<Runnable> updates = new ArrayList<>();
         Button chooser = chooser("Kanal wählen", updates, () -> channels[slot] == 0
-                ? EMPTY : Show.channelName(channels[slot]));
+                ? "+ Kanal" : Show.channelName(channels[slot]));
         strip.addView(chooser, spaced(new LinearLayout.LayoutParams(-1, dp(44))));
         strip.addView(createFader(monitor.name() + ", Platz " + (slot + 1),
                 () -> send.get() == null ? null : send.get().fader(),
@@ -570,14 +571,18 @@ public final class MainActivity extends Activity implements Updater.Listener {
         strip.addView(toggle, spaced(new LinearLayout.LayoutParams(-1, dp(52))));
 
         Runnable showChannel = () -> {
-            updates.forEach(Runnable::run);
             toggle.setVisibility(channels[slot] == 0 ? View.INVISIBLE : View.VISIBLE);
+            // Zu sehen sind die gewählten Kanäle und dahinter ein leerer Platz.
+            boolean used = slot == 0 || channels[slot - 1] != 0;
+            strip.setVisibility(used ? View.VISIBLE : View.GONE);
         };
+        updates.add(showChannel);
         showChannel.run();
         // Eine andere Auswahl ändert nur die Ansicht. An das Pult geht kein Befehl.
         chooser.setOnClickListener(view -> chooseChannel(chooser, channels, slot, () -> {
+            Show.compact(channels);
             settings.edit().putString(key, Show.join(channels)).apply();
-            showChannel.run();
+            updates.forEach(Runnable::run);
             desk.watch(monitor.addresses(channels));
             refresh();
         }));
@@ -586,7 +591,8 @@ public final class MainActivity extends Activity implements Updater.Listener {
 
     private void chooseChannel(View anchor, int[] channels, int slot, Runnable chosen) {
         choose(anchor, channels, slot, 0, Show.CHANNEL_COUNT,
-                channel -> channel == 0 ? "–" : Show.channelName(channel), chosen);
+                channel -> channel != 0 ? Show.channelName(channel)
+                        : channels[slot] == 0 ? "–" : "– entfernen –", chosen);
     }
 
     /** Öffnet eine Auswahlliste. Was ein anderer Platz schon hat, ist gesperrt, 0 nie. */

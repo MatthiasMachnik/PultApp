@@ -88,8 +88,11 @@ final class Show {
         /** Liest die gespeicherte Auswahl. Fehlt sie oder ist sie ungültig, gilt die übliche. */
         int[] parse(String saved) {
             int[] result = parseSlots(saved, MONITOR_SLOTS);
-            return result != null ? result
-                    : slots(MONITOR_CHANNELS.getOrDefault(bus, List.of()), MONITOR_SLOTS);
+            if (result == null) {
+                result = slots(MONITOR_CHANNELS.getOrDefault(bus, List.of()), MONITOR_SLOTS);
+            }
+            compact(result);
+            return result;
         }
     }
 
@@ -142,6 +145,13 @@ final class Show {
         int[] result = new int[count];
         for (int i = 0; i < channels.size(); i++) result[i] = channels.get(i);
         return result;
+    }
+
+    /** Rückt gewählte Kanäle ohne Lücken nach vorn. */
+    static void compact(int[] slots) {
+        int[] chosen = Arrays.stream(slots).filter(channel -> channel != 0).toArray();
+        Arrays.fill(slots, 0);
+        System.arraycopy(chosen, 0, slots, 0, chosen.length);
     }
 
     static String join(int[] slots) {

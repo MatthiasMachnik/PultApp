@@ -144,6 +144,11 @@ def channel_name(number: int) -> str:
     return CHANNEL_NAMES.get(number, f"Kanal {number}")
 
 
+def compact(channels: Iterable[int]) -> list[int]:
+    """Rückt gewählte Kanäle ohne Lücken nach vorn. 0 ist ein leerer Platz."""
+    return sorted(channels, key=lambda channel: channel == 0)
+
+
 def bus_name(number: int) -> str:
     return next((m.name for m in MONITORS if m.bus == number), f"Bus {number}")
 

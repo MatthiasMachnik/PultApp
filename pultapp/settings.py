@@ -22,6 +22,7 @@ from pultapp.show import (
     Layout,
     Monitor,
     channel_name,
+    compact,
 )
 
 DEFAULT_PORT = 10023
@@ -82,10 +83,11 @@ class AppSettings:
         return self._store.value("theme selection", "Dark") == "Dark"
 
     def monitor_channels(self, monitor: Monitor) -> list[int]:
-        """Kanäle auf den 16 Plätzen eines Monitors. 0 ist ein leerer Platz."""
+        """Kanäle eines Monitors ohne Lücken, aufgefüllt mit 0 auf 16 Plätze."""
         text = str(self._store.value(f"monitor bus {monitor.bus}", ""))
         default = MONITOR_CHANNELS.get(monitor.bus, ())
-        return parse_slots(text, MONITOR_SLOTS) or [*default, *[0] * (MONITOR_SLOTS - len(default))]
+        channels = parse_slots(text, MONITOR_SLOTS)
+        return compact(channels or [*default, *[0] * (MONITOR_SLOTS - len(default))])
 
     def set_monitor_channels(self, monitor: Monitor, channels: list[int]) -> None:
         self._store.setValue(f"monitor bus {monitor.bus}", "-".join(map(str, channels)))

@@ -274,7 +274,7 @@ public class MixerTest {
             "33-0-0-0-0-0-0-0-0-0-0-0-0-0-0-0"}) {
             assertArrayEquals(usual, monitor.parse(bad));
         }
-        assertArrayEquals(new int[] {0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 32},
+        assertArrayEquals(new int[] {7, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
                 monitor.parse("0-7-0-0-0-0-0-0-0-0-0-0-0-0-0-32"));
     }
 

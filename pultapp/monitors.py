@@ -14,7 +14,7 @@ from pultapp.choosers import NumberChooser, block_taken
 from pultapp.controls import GRAY, GREEN, NOT_CONFIRMED, ORANGE, RED, DeskFader, MuteButton
 from pultapp.desk import Desk
 from pultapp.settings import AppSettings
-from pultapp.show import TAP_SUBGROUP, Monitor, Send
+from pultapp.show import TAP_SUBGROUP, Monitor, Send, compact
 
 STRIP_WIDTH = 100
 
@@ -86,6 +86,12 @@ class SendStrip(QWidget):
     def is_subgroup(self) -> bool:
         return self.send is not None and self._desk.value(self.send.tap) == TAP_SUBGROUP
 
+    def set_channel(self, channel: int) -> None:
+        if channel != self.channel:
+            with QSignalBlocker(self.chooser):
+                self.chooser.number = channel
+            self._show_channel()
+
     def _choose(self) -> None:
         self._show_channel()
         self.channel_changed.emit()
@@ -93,6 +99,7 @@ class SendStrip(QWidget):
     def _show_channel(self) -> None:
         """Zeigt den gewählten Kanal. An das Pult geht dabei kein Befehl."""
         self.send = Send(self.channel, self._bus) if self.channel else None
+        self.chooser.setItemText(0, "– entfernen –" if self.channel else "+ Kanal")
         if self.button is not None:
             self._desk.updated.disconnect(self.button.refresh)
             self._button_box.removeWidget(self.button)
@@ -168,7 +175,7 @@ class MonitorPanel(QWidget):
         layout.addLayout(row, 1)
         layout.addWidget(self.status)
 
-        block_taken([strip.chooser for strip in self.strips])
+        self._arrange()
         desk.updated.connect(self.refresh)
         self.refresh()
 
@@ -179,9 +186,17 @@ class MonitorPanel(QWidget):
     def addresses(self) -> tuple[str, ...]:
         return self.monitor.addresses(self.channels)
 
-    def _selection_changed(self) -> None:
-        self._settings.set_monitor_channels(self.monitor, self.channels)
+    def _arrange(self) -> None:
+        """Zeigt die gewählten Kanäle ohne Lücken und dahinter einen leeren Platz."""
+        channels = compact(self.channels)
+        for index, (strip, channel) in enumerate(zip(self.strips, channels, strict=True)):
+            strip.set_channel(channel)
+            strip.setVisible(index == 0 or channels[index - 1] != 0)
         block_taken([strip.chooser for strip in self.strips])
+
+    def _selection_changed(self) -> None:
+        self._arrange()
+        self._settings.set_monitor_channels(self.monitor, self.channels)
         self.selection_changed.emit()
         self.refresh()
 

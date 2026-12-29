@@ -150,14 +150,14 @@ def test_choosing_a_channel_sends_no_command_and_is_saved(window, settings, x32)
     x32.values["/ch/11/mix/11/level"] = 0.5
     choose(panel.strips[4], 11)
     choose(panel.strips[0], 0)
-    assert not panel.strips[4].fader.slider.isEnabled()
+    assert not panel.strips[3].fader.slider.isEnabled()
     refresh(window, x32)
-    assert panel.strips[4].fader.label.text() == "-10.0 dB"
-    assert panel.strips[4].fader.slider.isEnabled()
-    assert panel.strips[0].fader.label.text() == ""
+    assert panel.strips[3].fader.label.text() == "-10.0 dB"
+    assert panel.strips[3].fader.slider.isEnabled()
+    assert panel.strips[4].fader.label.text() == ""
 
     again = MainWindow(settings, OscMixer(x32.ip, x32.port))
-    assert again.monitor_panels[KEYB].channels == [0, 2, 3, 4, 11] + [0] * 11
+    assert again.monitor_panels[KEYB].channels == [2, 3, 4, 11] + [0] * 12
     assert again.monitor_panels[KEY2].channels[:6] == [1, 2, 3, 4, 15, 16]
 
 
@@ -259,3 +259,41 @@ def test_sum_stays_visible_on_the_left_while_channels_scroll(app, window):
     app.processEvents()
     assert left(panel.fader) == before < first
     assert left(panel.strips[0]) < first
+
+
+def shown(panel):
+    return [s.chooser.currentText() for s in panel.strips if not s.isHidden()]
+
+
+def test_only_chosen_channels_and_one_empty_place_are_shown(window, x32):
+    open_monitor(window, x32, KEYB)
+    panel = window.monitor_panels[KEYB]
+    names = ["Pult", "Prediger", "Übersetzer", "Gesangleiter"]
+    assert shown(panel) == [*names, "+ Kanal"]
+    choose(panel.strips[4], 11)
+    assert shown(panel) == [*names, "Bass", "+ Kanal"]
+    choose(panel.strips[1], 0)
+    assert shown(panel) == ["Pult", "Übersetzer", "Gesangleiter", "Bass", "+ Kanal"]
+    # Der nachgerückte Kanal wird von seinem Fader und seinem Schalter gesteuert.
+    refresh(window, x32)
+    panel.strips[1].fader.slider.setValue(0)
+    assert x32.receive() == ("/ch/03/mix/11/level", 0.0)
+    panel.strips[1].button.click()
+    assert x32.receive() == ("/ch/03/mix/11/on", "OFF")
+    assert x32.is_silent()
+
+
+def test_no_empty_place_when_all_are_used(window):
+    panel = window.monitor_panels[KEYB]
+    for number, strip in enumerate(panel.strips[4:], 5):
+        choose(strip, number)
+    assert len(shown(panel)) == 16
+    assert "+ Kanal" not in shown(panel)
+    for _ in range(16):
+        choose(panel.strips[0], 0)
+    assert shown(panel) == ["+ Kanal"]
+
+
+def test_gaps_saved_by_an_older_version_are_closed(settings):
+    settings._store.setValue("monitor bus 11", "-".join(["0", "7", "0", "9"] + ["0"] * 12))
+    assert settings.monitor_channels(MONITORS[KEYB]) == [7, 9] + [0] * 14
